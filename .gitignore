@@ -1,0 +1,9 @@
+# Keep local runtime data and private exports out of source control.
+node_modules/
+.DS_Store
+.env
+.env.*
+backups/
+private-data/
+*.log
+.openai/

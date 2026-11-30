@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PhD Workspace · mobile layout QA</title>
+    <style>
+      body {
+        margin: 20px;
+        font:
+          14px system-ui,
+          sans-serif;
+        background: #e9eeea;
+        color: #315743;
+      }
+      h1 {
+        font:
+          25px Georgia,
+          serif;
+      }
+      iframe {
+        width: 390px;
+        height: 844px;
+        border: 1px solid #ced8d0;
+        border-radius: 12px;
+        background: white;
+      }
+      p {
+        max-width: 440px;
+        line-height: 1.8;
+      }
+      button {
+        padding: 10px;
+        background: white;
+        border: 1px solid #cbd8cd;
+        border-radius: 5px;
+        margin-bottom: 15px;
+        color: #315743;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>390 × 844 responsive QA</h1>
+    <p>
+      The real application runs in a 390-pixel viewport. Tables and kanban
+      scroll inside their panels; the document should not scroll sideways.
+    </p>
+    <button id="measure">Measure current page</button>
+    <p id="metrics"></p>
+    <iframe title="Mobile PhD workspace" src="/#dashboard"></iframe>
+    <script>
+      // # Use the actual iframe layout viewport when the host browser cannot resize its panel.
+      const frame = document.querySelector("iframe");
+      const route = document.createElement("select");
+      route.setAttribute("aria-label", "Mobile test page");
+      route.style.cssText = "padding:10px;margin-left:15px";
+      for (const name of [
+        "dashboard",
+        "applications",
+        "calendar",
+        "supervisors",
+        "proposals",
+        "settings",
+      ]) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        route.append(option);
+      }
+      document.querySelector("#measure").after(route);
+      route.addEventListener("change", () => {
+        frame.src = "/#" + route.value;
+      });
+      document.querySelector("#measure").addEventListener("click", () => {
+        const doc = frame.contentDocument;
+        document.querySelector("#metrics").textContent =
+          `Viewport: ${doc.documentElement.clientWidth}px · document width: ${doc.documentElement.scrollWidth}px · ${doc.documentElement.scrollWidth === doc.documentElement.clientWidth ? "PASS" : "OVERFLOW"}`;
+      });
+    </script>
+  </body>
+</html>

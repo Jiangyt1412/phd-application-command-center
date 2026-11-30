@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Command Center · browser regression checks</title>
+    <style>
+      body {
+        font:
+          15px/1.8 system-ui,
+          sans-serif;
+        color: #244b3d;
+        background: #f5f8f5;
+        max-width: 900px;
+        margin: 55px auto;
+        padding: 20px;
+      }
+      h1 {
+        font:
+          32px Georgia,
+          serif;
+      }
+      li {
+        padding: 10px;
+        border-bottom: 1px solid #dfe8df;
+      }
+      .fail {
+        color: #b04545;
+      }
+      code {
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Browser regression checks</h1>
+    <p>
+      All fixtures are fictional. Tests use a disposable
+      <code>qa:</code> attachment prefix and do not modify demo or personal
+      records.
+    </p>
+    <ol id="results"></ol>
+    <h2 id="summary">Running…</h2>
+    <script type="module">
+      // # Real browser APIs verify XLSX parsing, IndexedDB and full attachment backup round trips.
+      import {
+        readXLSX,
+        parseCSV,
+        inferMapping,
+        mapApplicationRows,
+        exportCSV,
+        blobBase64,
+        base64Blob,
+      } from "/js/io.js";
+      import {
+        putFile,
+        getFile,
+        deleteFile,
+        getAllFiles,
+        restoreFiles,
+      } from "/js/storage.js";
+      import {
+        createWorkspace,
+        validateWorkspace,
+        collectDeadlines,
+        zonedTimestamp,
+      } from "/js/model.js";
+      const assert = (condition, message = "Assertion failed") => {
+        if (!condition) throw new Error(message);
+      };
+      let passed = 0,
+        failed = 0;
+      async function check(name, fn) {
+        const row = document.createElement("li");
+        try {
+          await fn();
+          row.textContent = "PASS · " + name;
+          passed++;
+        } catch (error) {
+          row.textContent = "FAIL · " + name + " · " + error.message;
+          row.className = "fail";
+          failed++;
+        }
+        document.querySelector("#results").append(row);
+      }
+      let sheets, rows;
+      await check(
+        "Read a compressed XLSX workbook with two worksheets",
+        async () => {
+          sheets = await readXLSX(
+            await (
+              await fetch("/__qa__/fixtures/applications.xlsx")
+            ).arrayBuffer(),
+          );
+          assert(sheets.length === 2);
+          assert(sheets[1].name === "Applications");
+          assert(sheets[1].rows[1][0] === "QA Excel University DEMO");
+        },
+      );
+      await check(
+        "Map Excel worksheet headers and import all opportunity dates",
+        () => {
+          rows = mapApplicationRows(
+            sheets[1].rows.slice(1),
+            inferMapping(sheets[1].rows[0]),
+          );
+          assert(rows[0].country === "Canada");
+          assert(rows[0].deadline === "2027-01-15");
+          assert(rows[0].fundingCertainty === "Unverified");
+        },
+      );
+      await check(
+        "CSV parser preserves a comma inside a fictional university name",
+        async () => {
+          const csv = parseCSV(
+            await (await fetch("/__qa__/fixtures/applications.csv")).text(),
+          );
+          const mapped = mapApplicationRows(csv.slice(1), inferMapping(csv[0]));
+          assert(mapped[0].university === "QA Example University, DEMO");
+          assert(mapped[0].deadline === "2027-02-01");
+        },
+      );
+      await check(
+        "Spreadsheet export/import preserves a mapped opportunity",
+        () => {
+          const csv = parseCSV(exportCSV(rows));
+          const result = mapApplicationRows(csv.slice(1), inferMapping(csv[0]));
+          assert(result[0].university === rows[0].university);
+          assert(result[0].deadline === rows[0].deadline);
+        },
+      );
+      const id = "qa:attachment-roundtrip",
+        blob = new Blob(["DEMO attachment\n中文 research file\n"], {
+          type: "text/plain",
+        });
+      await check(
+        "IndexedDB stores a real Blob and retrieves its original bytes",
+        async () => {
+          await putFile({
+            id,
+            workspace: "qa",
+            name: "qa-research.txt",
+            type: blob.type,
+            blob,
+          });
+          const file = await getFile(id);
+          assert((await file.blob.text()) === (await blob.text()));
+        },
+      );
+      await check(
+        "JSON attachment base64 survives serialisation and restore",
+        async () => {
+          const original = await getFile(id);
+          const exported = JSON.parse(
+            JSON.stringify({
+              id: original.id,
+              name: original.name,
+              type: original.type,
+              base64: await blobBase64(original.blob),
+            }),
+          );
+          await deleteFile(id);
+          assert(!(await getFile(id)));
+          await restoreFiles([
+            {
+              ...exported,
+              workspace: "qa",
+              blob: base64Blob(exported.base64, exported.type),
+            },
+          ]);
+          assert(
+            (await (await getFile(id)).blob.text()) === (await blob.text()),
+          );
+        },
+      );
+      await check(
+        "A full workspace with file metadata validates after JSON round trip",
+        () => {
+          const workspace = createWorkspace(false);
+          workspace.documents[0].fileId = "personal:test-reference";
+          workspace.documents[0].fileName = "cv.pdf";
+          assert(
+            validateWorkspace(JSON.parse(JSON.stringify(workspace)))
+              .documents[0].fileName === "cv.pdf",
+          );
+        },
+      );
+      await check(
+        "Linked scholarship deadline retains exact Hong Kong noon",
+        () => {
+          const d = createWorkspace();
+          const ev = collectDeadlines(d).find((e) => e.type === "Scholarship");
+          assert(
+            new Date(
+              zonedTimestamp(ev.date, ev.time, ev.timezone),
+            ).toISOString() === "2026-12-01T04:00:00.000Z",
+          );
+        },
+      );
+      await check(
+        "Cleanup affects only the disposable QA attachment",
+        async () => {
+          await deleteFile(id);
+          assert(!(await getAllFiles()).some((f) => f.id === id));
+        },
+      );
+      document.querySelector("#summary").textContent =
+        `${passed} passed · ${failed} failed`;
+      document.documentElement.dataset.result = failed ? "failed" : "passed";
+    </script>
+  </body>
+</html>
