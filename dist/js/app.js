@@ -10,6 +10,7 @@ import {
   EVENT_TYPES,
   RECORD_FIELDS,
   createWorkspace,
+  localizedWorkspace,
   validateWorkspace,
   readiness,
   collectDeadlines,
@@ -55,6 +56,7 @@ import {
   safeUrl,
 } from "./views.js";
 import { icon as i } from "./icons.js";
+import { zh } from "./i18n.js";
 
 const app = document.querySelector("#app"),
   modalRoot = document.querySelector("#modal-root");
@@ -126,8 +128,9 @@ function updateClock() {
 function render() {
   updateClock();
   document.documentElement.dataset.theme = data.settings.theme;
-  document.title = `${NAV.find((n) => n[0] === state.page)?.[1] || "Overview"} · PhD Workspace`;
-  app.innerHTML = shell(data, state, renderPage(data, state));
+  document.title = `${NAV.find((n) => n[0] === state.page)?.[1] || "总览"} · 博士申请工作台`;
+  const displayData = localizedWorkspace(data);
+  app.innerHTML = shell(displayData, state, renderPage(displayData, state));
   bindSettings();
 }
 function renderMain() {
@@ -143,10 +146,10 @@ function renderMain() {
     end = active?.selectionEnd,
     scroll = window.scrollY;
   main.innerHTML =
-    renderPage(data, state) +
+    renderPage(localizedWorkspace(data), state) +
     '<footer class="footer"><span class="flex">' +
     i("lock", 10) +
-    'Private by design. Your records stay in this browser.</span><span class="footer-note">A little progress, every day.</span><span>2026 — 27</span></footer>';
+    '记录保存在当前浏览器中。</span><span>2026 — 27</span></footer>';
   if (identity) {
     const next = main.querySelector(identity);
     next?.focus({ preventScroll: true });
@@ -172,10 +175,10 @@ function notify(message, error = false) {
     error ? 10000 : 4000,
   );
 }
-function commit(change, message = "Saved to this device") {
+function commit(change, message = "已保存到此设备") {
   if (state.storageError)
     throw new Error(
-      "Resolve the storage error in Data & settings before changing records. Download recovery JSON first if needed.",
+      "保存功能暂时不可用。请前往「数据与设置」处理存储问题。你可以先下载用于恢复文本记录的 JSON 文件。",
     );
   const previous = structuredClone(data);
   try {
@@ -236,8 +239,8 @@ function switchWorkspace(next) {
   render();
   notify(
     next === "personal"
-      ? "My workspace · your real research starts here"
-      : "Demo workspace · fictional records only",
+      ? "已切换到个人工作区"
+      : "已切换到演示工作区",
   );
 }
 function closeModal() {
@@ -252,7 +255,7 @@ function modal(
   onSubmit,
   {
     wide = false,
-    submit = "Save changes",
+    submit = "保存修改",
     destructive = "",
     collection = "",
     recordId = "",
@@ -260,7 +263,7 @@ function modal(
   } = {},
 ) {
   lastFocus = document.activeElement;
-  modalRoot.innerHTML = `<dialog class="${wide ? "wide" : ""}" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title">${e(title)}</h2>${button("", "close-modal", 'aria-label="Close dialog"', "icon-btn", "close")}</div><div class="modal-body">${onSubmit ? '<form id="modal-form">' : ""}${body}<div class="error-text hidden" id="modal-error" role="alert"></div>${onSubmit && !noActions ? `<div class="form-actions">${destructive ? button(destructive, "delete-record", `data-collection="${e(collection)}" data-id="${e(recordId)}"`, "btn btn-danger danger-action", "trash") : ""}${button("Cancel", "close-modal", "", "btn")}<button type="submit" class="btn btn-primary">${e(submit)}</button></div>` : ""}${onSubmit ? "</form>" : ""}</div></dialog>`;
+  modalRoot.innerHTML = `<dialog class="${wide ? "wide" : ""}" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title">${e(title)}</h2>${button("", "close-modal", 'aria-label="关闭对话框"', "icon-btn", "close")}</div><div class="modal-body">${onSubmit ? '<form id="modal-form">' : ""}${body}<div class="error-text hidden" id="modal-error" role="alert"></div>${onSubmit && !noActions ? `<div class="form-actions">${destructive ? button(destructive, "delete-record", `data-collection="${e(collection)}" data-id="${e(recordId)}"`, "btn btn-danger danger-action", "trash") : ""}${button("取消", "close-modal", "", "btn")}<button type="submit" class="btn btn-primary">${e(submit)}</button></div>` : ""}${onSubmit ? "</form>" : ""}</div></dialog>`;
   const dialog = modalRoot.querySelector("dialog");
   dialog.showModal();
   dialog.addEventListener("cancel", (event) => {
@@ -288,7 +291,7 @@ function modal(
           submitter = form.querySelector("button[type=submit]");
         if (submitter) {
           submitter.disabled = true;
-          submitter.textContent = "Saving…";
+          submitter.textContent = "正在保存…";
         }
         try {
           const result = await onSubmit(new FormData(form), form);
@@ -308,7 +311,7 @@ function modal(
       });
   return dialog;
 }
-function confirmAction(title, text, action, label = "Confirm", extra = "") {
+function confirmAction(title, text, action, label = "确认", extra = "") {
   modal(
     title,
     `<p class="modal-intro">${e(text)}</p>${extra}`,
@@ -338,30 +341,30 @@ function field(
 }
 const schemas = {
   applications: [
-    ["university", "University", "text", null, true],
-    ["country", "Country / region"],
-    ["qsRank", "QS rank (verified year in notes)", "number"],
-    ["department", "Department"],
-    ["programme", "Programme"],
-    ["researchArea", "Research area"],
-    ["supervisor", "Supervisor"],
-    ["funding", "Funding route"],
+    ["university", "院校", "text", null, true],
+    ["country", "国家或地区"],
+    ["qsRank", "QS 排名（请在备注中注明核验年份）", "number"],
+    ["department", "院系"],
+    ["programme", "项目名称"],
+    ["researchArea", "研究领域"],
+    ["supervisor", "导师"],
+    ["funding", "资助途径"],
     [
       "fundingCertainty",
-      "Funding certainty",
+      "资助落实情况",
       "select",
       ["Unverified", "Competitive", "Confirmed", "Not funded"],
     ],
-    ["stipend", "Stipend / salary (currency & period)"],
-    ["estimatedSavings", "Estimated savings (your calculation)"],
-    ["deadline", "Application deadline", "date"],
-    ["deadlineTime", "Deadline time (optional)", "time"],
-    ["timezone", "Deadline timezone (IANA name)"],
-    ["startDate", "Start date", "date"],
-    ["status", "Application status", "select", APP_STATUSES],
+    ["stipend", "津贴或薪资（注明币种和发放周期）"],
+    ["estimatedSavings", "预计可结余金额（自行估算）"],
+    ["deadline", "申请截止日期", "date"],
+    ["deadlineTime", "截止时间（选填）", "time"],
+    ["timezone", "截止时区（IANA 时区名称）"],
+    ["startDate", "入学日期", "date"],
+    ["status", "申请状态", "select", APP_STATUSES],
     [
       "contactStatus",
-      "Supervisor contact status",
+      "导师联系状态",
       "select",
       [
         "Researching",
@@ -374,11 +377,11 @@ const schemas = {
         "Not proceeding",
       ],
     ],
-    ["rpVersion", "RP version"],
-    ["cvVersion", "CV version"],
+    ["rpVersion", "研究计划（RP）版本"],
+    ["cvVersion", "简历（CV）版本"],
     [
       "recommendationStatus",
-      "Recommendation status",
+      "推荐信状态",
       "select",
       [
         "Not checked",
@@ -389,63 +392,63 @@ const schemas = {
         "Not required",
       ],
     ],
-    ["priority", "Priority", "select", PRIORITIES],
-    ["programmeUrl", "Official programme URL", "url"],
-    ["fundingUrl", "Official funding URL", "url"],
-    ["supervisorUrl", "Official supervisor URL", "url"],
-    ["notes", "Notes / source checks", "textarea", null, false, true],
+    ["priority", "优先级", "select", PRIORITIES],
+    ["programmeUrl", "项目官网链接", "url"],
+    ["fundingUrl", "资助官网链接", "url"],
+    ["supervisorUrl", "导师官方主页", "url"],
+    ["notes", "备注与来源核验情况", "textarea", null, false, true],
   ],
   supervisors: [
-    ["supervisor", "Supervisor name", "text", null, true],
-    ["university", "University"],
-    ["department", "Department"],
-    ["researchTopics", "Research topics"],
+    ["supervisor", "导师姓名", "text", null, true],
+    ["university", "院校"],
+    ["department", "院系"],
+    ["researchTopics", "研究课题"],
     [
       "researchFit",
-      "Research fit",
+      "研究方向匹配度",
       "select",
       ["To assess", "Strong", "Moderate", "Weak"],
     ],
-    ["email", "Email", "email"],
-    ["officialPage", "Official page", "url"],
-    ["contactDeadline", "Initial contact deadline", "date"],
-    ["dateContacted", "Date contacted", "date"],
-    ["emailVersion", "Email version"],
-    ["attachments", "Attachments sent (names / versions)"],
-    ["replyStatus", "Contact stage", "select", CRM_STAGES],
-    ["replyDate", "Reply date", "date"],
-    ["followUpDate", "Follow-up date", "date"],
-    ["notes", "Notes", "textarea", null, false, true],
+    ["email", "电子邮箱", "email"],
+    ["officialPage", "官方主页", "url"],
+    ["contactDeadline", "首次联系截止日期", "date"],
+    ["dateContacted", "已联系日期", "date"],
+    ["emailVersion", "邮件版本"],
+    ["attachments", "已发送附件（名称及版本）"],
+    ["replyStatus", "联系阶段", "select", CRM_STAGES],
+    ["replyDate", "收到回复日期", "date"],
+    ["followUpDate", "下次跟进日期", "date"],
+    ["notes", "备注", "textarea", null, false, true],
   ],
   scholarships: [
-    ["scholarship", "Scholarship name", "text", null, true],
-    ["university", "University / awarding body"],
-    ["fundingType", "Funding type"],
+    ["scholarship", "奖学金名称", "text", null, true],
+    ["university", "院校或资助机构"],
+    ["fundingType", "资助类型"],
     [
       "fullTuition",
-      "Full tuition?",
+      "是否覆盖全部学费",
       "select",
       ["To verify", "Yes", "No", "Partial"],
     ],
-    ["stipend", "Stipend (currency & period)"],
-    ["deadline", "Scholarship deadline", "date"],
-    ["deadlineTime", "Exact deadline time", "time"],
-    ["timezone", "Deadline timezone (IANA name)"],
+    ["stipend", "津贴（注明币种和发放周期）"],
+    ["deadline", "奖学金截止日期", "date"],
+    ["deadlineTime", "具体截止时间", "time"],
+    ["timezone", "截止时区（IANA 时区名称）"],
     [
       "separateApplication",
-      "Separate application?",
+      "是否需要单独申请",
       "select",
       ["To verify", "Yes", "No"],
     ],
     [
       "nominationRequired",
-      "Nomination required?",
+      "是否需要提名",
       "select",
       ["To verify", "Yes", "No"],
     ],
     [
       "status",
-      "Application status",
+      "申请状态",
       "select",
       [
         "Researching",
@@ -459,49 +462,58 @@ const schemas = {
         "Withdrawn",
       ],
     ],
-    ["officialLink", "Official scholarship URL", "url"],
-    ["verifiedDate", "Source last verified", "date"],
-    ["notes", "Award terms / notes", "textarea", null, false, true],
+    ["officialLink", "奖学金官网链接", "url"],
+    ["verifiedDate", "最近核验来源日期", "date"],
+    ["notes", "资助条件及备注", "textarea", null, false, true],
   ],
   documents: [
-    ["title", "Document name", "text", null, true],
-    ["status", "Readiness", "select", DOC_STATUSES],
-    ["url", "External file / source URL (optional)", "url", null, false, true],
-    ["notes", "Requirements / notes", "textarea", null, false, true],
+    ["title", "材料名称", "text", null, true],
+    ["status", "准备状态", "select", DOC_STATUSES],
+    ["url", "外部文件或来源链接（选填）", "url", null, false, true],
+    ["notes", "材料要求及备注", "textarea", null, false, true],
   ],
   referees: [
-    ["name", "Referee name", "text", null, true],
-    ["university", "University / institution"],
-    ["email", "Institutional email", "email"],
-    ["relationship", "Relationship"],
+    ["name", "推荐人姓名", "text", null, true],
+    ["university", "院校或机构"],
+    ["email", "机构邮箱", "email"],
+    ["relationship", "与推荐人的关系"],
     [
       "status",
-      "Request status",
+      "推荐信请求状态",
       "select",
       ["Not contacted", "Requested", "Confirmed", "Submitted", "Declined"],
     ],
-    ["deadline", "Reference deadline", "date"],
-    ["notes", "Programme requirements / notes", "textarea", null, false, true],
+    ["deadline", "推荐信截止日期", "date"],
+    ["notes", "项目要求及备注", "textarea", null, false, true],
   ],
   events: [
-    ["title", "Deadline / event title", "text", null, true],
-    ["type", "Event type", "select", EVENT_TYPES],
-    ["date", "Date", "date", null, true],
-    ["time", "Exact time (optional)", "time"],
-    ["timezone", "Timezone (IANA name)"],
-    ["notes", "Notes", "textarea", null, false, true],
+    ["title", "截止事项或日程名称", "text", null, true],
+    ["type", "日程类别", "select", EVENT_TYPES],
+    ["date", "日期", "date", null, true],
+    ["time", "具体时间（选填）", "time"],
+    ["timezone", "时区（IANA 时区名称）"],
+    ["notes", "备注", "textarea", null, false, true],
   ],
 };
 const collectionNames = {
-  applications: "opportunity",
-  supervisors: "supervisor",
-  scholarships: "scholarship",
-  documents: "document",
-  referees: "referee",
-  events: "deadline",
+  applications: "申请项目",
+  supervisors: "导师",
+  scholarships: "奖学金",
+  documents: "材料",
+  referees: "推荐人",
+  events: "日程",
+  proposals: "研究方向",
+  tasks: "任务",
 };
+// # Preserve legacy or custom text if the localized form value was left untouched.
+function fieldValue(submitted, displayed, stored) {
+  return submitted === displayed ? (stored ?? submitted) : submitted.trim();
+}
+function displayRecord(collection, id) {
+  return localizedWorkspace(data)[collection].find((row) => row.id === id);
+}
 function attachmentField(row) {
-  return `<div class="field full"><span>Attach a local file (optional, max 15 MB)</span><input type="file" name="attachment" aria-label="Attach a local file"><small>${row.fileName ? `Current attachment: ${e(row.fileName)}` : "The file is stored in this browser and included in JSON backups."}</small>${row.fileId ? `<label class="checkbox-field"><input type="checkbox" name="removeAttachment">Remove the current attachment</label>` : ""}</div>`;
+  return `<div class="field full"><span>添加本地附件（选填，最大 15 MB）</span><input type="file" name="attachment" aria-label="添加本地附件"><small>${row.fileName ? `当前附件：${e(row.fileName)}` : "附件保存在当前浏览器中，导出完整 JSON 备份时会一并保存。"}</small>${row.fileId ? `<label class="checkbox-field"><input type="checkbox" name="removeAttachment">移除当前附件</label>` : ""}</div>`;
 }
 async function prepareAttachment(form, row) {
   const file = form.elements.attachment?.files?.[0];
@@ -510,7 +522,7 @@ async function prepareAttachment(form, row) {
   if (!file) return { fileId: "", fileName: "" };
   if (file.size > 15 * 1024 * 1024)
     throw new Error(
-      "Please attach a file smaller than 15 MB, or use an external file URL.",
+      "附件最大为 15 MB。较大的文件请填写外部链接。",
     );
   const id = `${mode}:${uid()}`;
   await putFile({
@@ -550,14 +562,15 @@ function recordDialog(collection, id, extra = {}) {
     type: "Application",
     date: extra.date || state.today,
   };
-  const body = `${collection === "applications" && data.isDemo ? '<div class="hint-box warning">DEMO workspace. This record will stay separate from My workspace.</div>' : ""}<div class="form-grid">${schemas[collection].map(([key, label, type, choices, required, full]) => field(key, label, row[key] || "", type || "text", choices, required, full)).join("")}${collection === "documents" ? attachmentField(row) : ""}</div>`;
+  const displayed = existing ? displayRecord(collection, id) : row;
+  const body = `${collection === "applications" && data.isDemo ? '<div class="hint-box warning">你正在使用演示工作区。此记录将保存在演示数据中。</div>' : ""}<div class="form-grid">${schemas[collection].map(([key, label, type, choices, required, full]) => field(key, label, displayed[key] || "", type || "text", choices, required, full)).join("")}${collection === "documents" ? attachmentField(row) : ""}</div>`;
   modal(
-    `${existing ? "Edit" : "Add"} ${collectionNames[collection]}`,
+    `${existing ? "编辑" : "新增"}${collectionNames[collection]}`,
     body,
     async (formData, form) => {
       const record = { ...row, id: existing?.id || uid() };
       for (const [key] of schemas[collection])
-        record[key] = String(formData.get(key) || "").trim();
+        record[key] = fieldValue(String(formData.get(key) || ""), displayed[key], row[key]);
       let newAttachment;
       if (collection === "documents") {
         newAttachment = await prepareAttachment(form, row);
@@ -584,7 +597,7 @@ function recordDialog(collection, id, extra = {}) {
         collection === "applications" ||
         collection === "supervisors" ||
         collection === "scholarships",
-      destructive: existing ? "Delete" : "",
+      destructive: existing ? "删除" : "",
       collection,
       recordId: existing?.id || "",
     },
@@ -604,33 +617,38 @@ function taskDialog(id, extra = {}) {
       sprint: !!extra.sprint,
       subtasks: [],
     };
-  const subRows = task.subtasks
+  const displayed = current ? displayRecord("tasks", id) : task;
+  const subRows = displayed.subtasks
     .map(
       (sub) =>
-        `<div class="subtask-edit-row" data-sub-row="${e(sub.id)}"><input type="checkbox" aria-label="Subtask completed" ${sub.done ? "checked" : ""}><input type="text" aria-label="Subtask title" value="${e(sub.title)}" required>${button("", "remove-subtask-row", 'aria-label="Remove subtask"', "icon-btn", "close")}</div>`,
+        `<div class="subtask-edit-row" data-sub-row="${e(sub.id)}"><input type="checkbox" aria-label="子任务已完成" ${sub.done ? "checked" : ""}><input type="text" aria-label="子任务名称" value="${e(sub.title)}" required>${button("", "remove-subtask-row", 'aria-label="移除子任务"', "icon-btn", "close")}</div>`,
     )
     .join("");
   modal(
-    current ? "Edit task" : "A small step forward",
-    `<div class="form-grid">${field("title", "What needs to happen?", task.title, "text", null, true, true)}${field("category", "Readiness area", task.category, "select", CATEGORIES)}${field("dueDate", "Due date", task.dueDate, "date")}${field("priority", "Priority", task.priority, "select", PRIORITIES)}${field("status", "Status", task.status, "select", ["To do", "In progress", "Waiting", "Blocked", "Done"])}${field("notes", "Notes / blocker details", task.notes, "textarea", null, false, true)}<label class="checkbox-field"><input type="checkbox" name="mustDo" ${task.mustDo ? "checked" : ""}>Consider for Top 3 Must Do</label><label class="checkbox-field"><input type="checkbox" name="sprint" ${task.sprint ? "checked" : ""}>Include in readiness sprint</label><div class="field full"><span>Subtasks</span><div id="subtask-editor" class="subtask-editor">${subRows}</div>${button("Add a subtask", "add-subtask-row", "", "text-link", "plus")}</div></div>`,
+    current ? "编辑任务" : "新建任务",
+    `<div class="form-grid">${field("title", "任务名称", displayed.title, "text", null, true, true)}${field("category", "准备类别", task.category, "select", CATEGORIES)}${field("dueDate", "截止日期", task.dueDate, "date")}${field("priority", "优先级", task.priority, "select", PRIORITIES)}${field("status", "状态", task.status, "select", ["To do", "In progress", "Waiting", "Blocked", "Done"])}${field("notes", "备注或遇到的困难", displayed.notes, "textarea", null, false, true)}<label class="checkbox-field"><input type="checkbox" name="mustDo" ${task.mustDo ? "checked" : ""}>列入今日三件要事的候选任务</label><label class="checkbox-field"><input type="checkbox" name="sprint" ${task.sprint ? "checked" : ""}>加入申请准备冲刺计划</label><div class="field full"><span>子任务</span><div id="subtask-editor" class="subtask-editor">${subRows}</div>${button("添加子任务", "add-subtask-row", "", "text-link", "plus")}</div></div>`,
     (fd, form) => {
       const next = {
         id: current?.id || uid(),
-        title: String(fd.get("title")).trim(),
+        title: fieldValue(String(fd.get("title")), displayed.title, task.title),
         category: fd.get("category"),
         dueDate: fd.get("dueDate"),
         priority: fd.get("priority"),
         status: fd.get("status"),
-        notes: String(fd.get("notes")).trim(),
+        notes: fieldValue(String(fd.get("notes")), displayed.notes, task.notes),
         mustDo: fd.has("mustDo"),
         sprint: fd.has("sprint"),
         subtasks: [...form.querySelectorAll("[data-sub-row]")].map((r) => ({
           id: r.dataset.subRow,
-          title: r.querySelector("input[type=text]").value.trim(),
+          title: fieldValue(
+            r.querySelector("input[type=text]").value,
+            displayed.subtasks.find((sub) => sub.id === r.dataset.subRow)?.title,
+            task.subtasks.find((sub) => sub.id === r.dataset.subRow)?.title,
+          ),
           done: r.querySelector("input[type=checkbox]").checked,
         })),
       };
-      if (!next.title) throw new Error("Please give this task a title.");
+      if (!next.title) throw new Error("请填写任务名称。");
       commit((d) => {
         if (current)
           d.tasks = d.tasks.map((t) => (t.id === current.id ? next : t));
@@ -638,7 +656,7 @@ function taskDialog(id, extra = {}) {
       });
     },
     {
-      destructive: current ? "Delete" : "",
+      destructive: current ? "删除" : "",
       collection: "tasks",
       recordId: current?.id || "",
     },
@@ -655,25 +673,25 @@ function addSubtaskRow() {
     .querySelector("#subtask-editor")
     ?.insertAdjacentHTML(
       "beforeend",
-      `<div class="subtask-edit-row" data-sub-row="${uid()}"><input type="checkbox" aria-label="Subtask completed"><input type="text" aria-label="Subtask title" placeholder="A concrete next step…" required>${button("", "remove-subtask-row", 'aria-label="Remove subtask"', "icon-btn", "close")}</div>`,
+      `<div class="subtask-edit-row" data-sub-row="${uid()}"><input type="checkbox" aria-label="子任务已完成"><input type="text" aria-label="子任务名称" placeholder="填写下一步要做的事" required>${button("", "remove-subtask-row", 'aria-label="移除子任务"', "icon-btn", "close")}</div>`,
     );
 }
 function taskMenu(id) {
-  const task = data.tasks.find((t) => t.id === id);
+  const task = displayRecord("tasks", id);
   if (!task) return;
   modal(
     task.title,
-    `<div class="stack">${button("Edit task", "edit-task", `data-id="${e(id)}"`, "btn", "edit")}${button(task.status === "Done" ? "Reopen task" : "Mark complete", "complete-task", `data-id="${e(id)}"`, "btn", "check")}${button("Postpone…", "postpone-task", `data-id="${e(id)}"`, "btn", "calendar")}${button("Add subtask", "add-subtask", `data-id="${e(id)}"`, "btn", "plus")}${button("Delete task", "delete-record", `data-collection="tasks" data-id="${e(id)}"`, "btn btn-danger", "trash")}</div>`,
+    `<div class="stack">${button("编辑任务", "edit-task", `data-id="${e(id)}"`, "btn", "edit")}${button(task.status === "Done" ? "重新打开任务" : "标记为已完成", "complete-task", `data-id="${e(id)}"`, "btn", "check")}${button("延期…", "postpone-task", `data-id="${e(id)}"`, "btn", "calendar")}${button("添加子任务", "add-subtask", `data-id="${e(id)}"`, "btn", "plus")}${button("删除任务", "delete-record", `data-collection="tasks" data-id="${e(id)}"`, "btn btn-danger", "trash")}</div>`,
   );
 }
 function postpone(id) {
   const t = data.tasks.find((t) => t.id === id);
   if (!t) return;
   modal(
-    "Give this task a new date",
+    "更改任务截止日期",
     field(
       "dueDate",
-      "New due date",
+      "新的截止日期",
       addDays(
         t.dueDate && t.dueDate >= state.today ? t.dueDate : state.today,
         1,
@@ -685,19 +703,20 @@ function postpone(id) {
     (fd) =>
       commit((d) => {
         d.tasks.find((x) => x.id === id).dueDate = fd.get("dueDate");
-      }, "Task postponed"),
-    { submit: "Postpone task" },
+      }, "任务已延期"),
+    { submit: "确认延期" },
   );
 }
 function proposalDialog(id) {
   const p = data.proposals.find((x) => x.id === id);
+  const displayed = p && displayRecord("proposals", id);
   modal(
-    p ? "Edit research direction" : "New research direction",
-    `<div class="form-grid">${field("title", "Research direction", p?.title || "", "text", null, true, true)}${field("code", "Short code", p?.code || `RP 0${data.proposals.length + 1}`)}${field("notes", "Management notes", p?.notes || "", "textarea", null, false, true)}</div>`,
+    p ? "编辑研究方向" : "新增研究方向",
+    `<div class="form-grid">${field("title", "研究方向", displayed?.title || "", "text", null, true, true)}${field("code", "方向编号", p?.code || `RP 0${data.proposals.length + 1}`)}${field("notes", "管理备注", p?.notes || "", "textarea", null, false, true)}</div>`,
     (fd) => {
       const next = {
         id: p?.id || uid(),
-        title: fd.get("title").trim(),
+        title: fieldValue(fd.get("title"), displayed?.title, p?.title),
         code: fd.get("code").trim(),
         notes: fd.get("notes").trim(),
         lastEdited: state.today,
@@ -725,7 +744,7 @@ function proposalDialog(id) {
       });
     },
     {
-      destructive: p ? "Delete direction" : "",
+      destructive: p ? "删除研究方向" : "",
       collection: "proposals",
       recordId: p?.id || "",
     },
@@ -747,8 +766,8 @@ function versionDialog(proposalId, versionId) {
       notes: "",
     };
   modal(
-    v ? "Manage proposal version" : "Add a tailored version",
-    `<p class="modal-intro">${e(p.title)}</p><div class="form-grid">${field("kind", "Version type", row.kind, "select", ["Master version", "2-page version", "1-page concept note", "University-specific version", "Supervisor-specific version"])}${field("label", "Version label", row.label, "text", null, true)}${field("status", "Completion status", row.status, "select", ["Missing", "In progress", "Ready", "Archived"])}${field("university", "Tailored for university", row.university)}${field("supervisor", "Tailored for supervisor", row.supervisor)}${field("url", "External file URL", row.url, "url")}${attachmentField(row)}${field("notes", "Version notes (not RP content)", row.notes, "textarea", null, false, true)}</div>`,
+    v ? "管理研究计划版本" : "新增定制版本",
+    `<p class="modal-intro">${e(displayRecord("proposals", proposalId).title)}</p><div class="form-grid">${field("kind", "版本类型", row.kind, "select", ["Master version", "2-page version", "1-page concept note", "University-specific version", "Supervisor-specific version"])}${field("label", "版本号", row.label, "text", null, true)}${field("status", "完成状态", row.status, "select", ["Missing", "In progress", "Ready", "Archived"])}${field("university", "目标院校", row.university)}${field("supervisor", "目标导师", row.supervisor)}${field("url", "外部文件链接", row.url, "url")}${attachmentField(row)}${field("notes", "版本备注（可记录改动与用途）", row.notes, "textarea", null, false, true)}</div>`,
     async (fd, form) => {
       const next = {
         id: v?.id || uid(),
@@ -790,7 +809,7 @@ function versionDialog(proposalId, versionId) {
       .insertAdjacentHTML(
         "afterbegin",
         button(
-          "Delete version",
+          "删除版本",
           "delete-version",
           `data-id="${e(p.id)}" data-version="${e(v.id)}"`,
           "btn btn-danger danger-action",
@@ -800,17 +819,12 @@ function versionDialog(proposalId, versionId) {
 }
 
 function deleteRecord(collection, id) {
-  const row = data[collection]?.find((r) => r.id === id);
+  const row = displayRecord(collection, id);
   if (!row) return;
-  const label =
-    row.title ||
-    row.university ||
-    row.supervisor ||
-    row.scholarship ||
-    row.name;
+  const label = collection === "applications" ? row.university : row.title || row.supervisor || row.scholarship || row.name;
   confirmAction(
-    `Delete ${collectionNames[collection] || "record"}?`,
-    `“${label}” will be removed from this ${mode === "demo" ? "demo" : "personal"} workspace. This action cannot be undone. Export a backup first if you may need it.`,
+    `删除${collectionNames[collection] || "记录"}？`,
+    `将从${zh(mode)}删除「${label}」。如需保留这条记录，请在删除前导出备份。`,
     async () => {
       const fileIds =
         collection === "proposals"
@@ -818,10 +832,10 @@ function deleteRecord(collection, id) {
           : [row.fileId];
       commit((d) => {
         d[collection] = d[collection].filter((r) => r.id !== id);
-      }, "Record deleted");
+      }, "记录已删除");
       for (const fileId of fileIds) await removeUnreferencedFile(fileId);
     },
-    "Delete record",
+    "删除记录",
   );
 }
 function bindSettings() {
@@ -835,7 +849,7 @@ function bindSettings() {
           for (const key of ["name", "targetDate", "timezone", "theme"])
             d.settings[key] = String(fd.get(key) || "").trim();
           if (d.isDemo) d.settings.demoDate = fd.get("demoDate") || "";
-        }, "Preferences saved");
+        }, "设置已保存");
       } catch (error) {
         notify(error.message, true);
       }
@@ -844,38 +858,38 @@ function bindSettings() {
 
 function openSearch() {
   modal(
-    "Find your next step",
-    `<div class="search-modal-input">${i("search", 18)}<input id="global-search-input" type="search" placeholder="Tasks, universities, people, documents…" aria-label="Search all records" autofocus></div><div id="global-search-results"><p class="small muted">Search your ${data.isDemo ? "demo" : "personal"} workspace. Press Escape to close.</p></div>`,
+    "搜索工作区",
+    `<div class="search-modal-input">${i("search", 18)}<input id="global-search-input" type="search" placeholder="搜索任务、院校、联系人、材料…" aria-label="搜索所有记录" autofocus></div><div id="global-search-results"><p class="small muted">在${zh(mode)}中搜索。按 Esc 关闭。</p></div>`,
   );
   const input = modalRoot.querySelector("#global-search-input");
+  const displayData = localizedWorkspace(data);
   input.focus();
   input.addEventListener("input", () => {
     const q = input.value.toLowerCase().trim();
     if (!q) {
       modalRoot.querySelector("#global-search-results").innerHTML =
-        '<p class="small muted">Type to find something.</p>';
+        '<p class="small muted">输入关键词搜索。</p>';
       return;
     }
     const rows = [
-      ...data.tasks.map((r) => ({
+      ...displayData.tasks.map((r) => ({
         label: r.title,
-        detail: `Task · ${r.category}`,
+        detail: `任务 · ${zh(r.category)} · ${zh(r.status)}`,
         action: "edit-task",
         id: r.id,
       })),
       ...Object.keys(schemas).flatMap((collection) =>
-        data[collection].map((r) => ({
-          label:
-            r.title || r.supervisor || r.scholarship || r.name || r.university,
-          detail: `${collectionNames[collection]} · ${r.university || r.country || r.type || ""}`,
+        displayData[collection].map((r) => ({
+          label: collection === "applications" ? r.university : r.title || r.supervisor || r.scholarship || r.name,
+          detail: [collectionNames[collection], r.programme, collection === "applications" ? r.supervisor : r.university, r.country, zh(r.type), zh(r.status || r.replyStatus)].filter(Boolean).join(" · "),
           action: "edit-record",
           collection,
           id: r.id,
         })),
       ),
-      ...data.proposals.map((r) => ({
+      ...displayData.proposals.map((r) => ({
         label: r.title,
-        detail: "Research proposal",
+        detail: "研究计划",
         action: "edit-proposal",
         id: r.id,
       })),
@@ -889,7 +903,7 @@ function openSearch() {
               `<button class="search-result" data-action="${r.action}" data-collection="${r.collection || ""}" data-id="${e(r.id)}">${i(r.action === "edit-task" ? "circleCheck" : "file", 16)}<div>${e(r.label)}<div class="result-type">${e(r.detail)}</div></div>${i("chevron", 12)}</button>`,
           )
           .join("")
-      : '<p class="small muted">No matches. Try a shorter term.</p>';
+      : '<p class="small muted">没有找到匹配的记录。可以试试更短的关键词。</p>';
   });
 }
 
@@ -913,7 +927,7 @@ async function exportBackup() {
     });
   if (records.length !== ids.size)
     throw new Error(
-      "Some referenced attachments are missing. Restore them or remove the stale references before exporting a complete backup. Use recovery JSON to preserve the records meanwhile.",
+      "部分附件已丢失。请重新添加附件或移除失效引用后再导出完整备份。你可以先下载用于恢复文本记录的 JSON 文件。",
     );
   const exportedAt = new Date().toISOString();
   snapshot.settings.lastBackup = exportedAt;
@@ -934,7 +948,7 @@ async function exportBackup() {
   );
   commit((d) => {
     d.settings.lastBackup = exportedAt;
-  }, "Complete JSON backup downloaded");
+  }, "完整 JSON 备份已导出");
 }
 function filePicker(accept, onPick) {
   const input = document.createElement("input");
@@ -956,24 +970,24 @@ function filePicker(accept, onPick) {
 }
 async function restoreBackup(file) {
   if (file.size > 200 * 1024 * 1024)
-    throw new Error("Please restore a backup smaller than 200 MB.");
+    throw new Error("请选择不超过 200 MB 的备份文件。");
   let backup;
   try {
     backup = JSON.parse(await file.text());
   } catch {
-    throw new Error("The selected file is not valid JSON.");
+    throw new Error("所选文件的 JSON 格式有误。");
   }
   if (
     backup.format !== "phd-command-center-backup" ||
     backup.schemaVersion !== SCHEMA_VERSION ||
     !Array.isArray(backup.attachments)
   )
-    throw new Error("This is not a supported full Command Center backup.");
+    throw new Error("请选择由博士申请工作台导出的完整 JSON 备份。");
   const restored = validateWorkspace(backup.data),
     targetMode = restored.isDemo ? "demo" : "personal";
   if (targetMode !== mode)
     throw new Error(
-      `This is a ${targetMode} backup. Switch to ${targetMode === "demo" ? "DEMO DATA" : "My workspace"} before restoring. Demo and personal data must stay separate.`,
+      `此备份属于${zh(targetMode)}。请切换到该工作区再恢复。`,
     );
   const ids = referencedFileIds(restored),
     seen = new Set(),
@@ -986,15 +1000,15 @@ async function restoreBackup(file) {
       !f.id.startsWith(`${mode}:`) ||
       typeof f.base64 !== "string"
     )
-      throw new Error("Invalid or mixed-workspace attachment in backup.");
+      throw new Error("备份中包含无效附件或属于其他工作区的附件。");
     seen.add(f.id);
     const blob = base64Blob(f.base64, f.type || "application/octet-stream");
     if (blob.size > 15 * 1024 * 1024)
-      throw new Error("Backup contains an oversized attachment.");
+      throw new Error("备份中有附件超过 15 MB。");
     files.push({
       id: f.id,
       workspace: mode,
-      name: String(f.name || "attachment"),
+      name: String(f.name || "附件"),
       type: String(f.type || ""),
       createdAt: String(f.createdAt || ""),
       blob,
@@ -1002,11 +1016,11 @@ async function restoreBackup(file) {
   }
   if (files.length !== ids.size)
     throw new Error(
-      "Backup is missing one or more referenced attachments. No data has been changed.",
+      "备份缺少附件，无法恢复。当前记录已保留。",
     );
   confirmAction(
-    "Restore this workspace?",
-    `This ${targetMode} backup contains ${restored.applications.length} opportunities, ${restored.tasks.length} tasks, ${restored.supervisors.length} contacts and ${files.length} attached files. It will replace the current ${mode} records. Export your current backup first if needed.`,
+    "恢复此工作区？",
+    `这份备份含 ${restored.applications.length} 条申请、${restored.tasks.length} 项任务、${restored.supervisors.length} 位导师和 ${files.length} 个附件。恢复后将覆盖${zh(mode)}的现有数据。`,
     async () => {
       const oldFiles = (await getAllFiles()).filter(
           (f) => f.workspace === mode,
@@ -1026,10 +1040,10 @@ async function restoreBackup(file) {
         data = old;
         throw error;
       }
-      notify("Workspace and attachments restored");
+      notify("工作区记录与附件已恢复");
     },
-    "Replace & restore",
-    `<div class="hint-box warning">${i("info", 14)}<span>The other workspace will remain intact. This action replaces records rather than merging them.</span></div>`,
+    "替换并恢复",
+    `<div class="hint-box warning">${i("info", 14)}<span>请先导出当前工作区中需要保留的记录和附件。</span></div>`,
   );
 }
 
@@ -1037,8 +1051,8 @@ function openImport() {
   importedSheets = null;
   importedRows = null;
   modal(
-    "Bring your research with you",
-    `<p class="modal-intro">Import an application database into the <strong>${mode === "demo" ? "DEMO" : "personal"}</strong> workspace. Choose a file, map its headers, then review the records before adding them. Existing records are preserved.</p><div class="file-drop">${i("upload", 25)}<p>CSV, TSV or XLSX · maximum 10 MB</p><input type="file" id="database-file" accept=".csv,.tsv,.xlsx" aria-label="Choose application database"></div><div id="import-content"></div>`,
+    "导入申请记录",
+    `<p class="modal-intro">将表格中的申请记录添加到<strong>${zh(mode)}</strong>。请选择文件，核对表头与字段的对应关系，再预览并确认添加。</p><div class="file-drop">${i("upload", 25)}<p>CSV、TSV 或 XLSX，最大 10 MB</p><input type="file" id="database-file" accept=".csv,.tsv,.xlsx" aria-label="选择申请记录文件"></div><div id="import-content"></div>`,
     null,
     { wide: true },
   );
@@ -1049,7 +1063,7 @@ function openImport() {
         const file = event.target.files[0];
         if (!file) return;
         if (file.size > 10 * 1024 * 1024)
-          throw new Error("Please import a database smaller than 10 MB.");
+          throw new Error("请选择不超过 10 MB 的文件。");
         importedSheets = file.name.toLowerCase().endsWith(".xlsx")
           ? await readXLSX(await file.arrayBuffer())
           : [
@@ -1062,7 +1076,7 @@ function openImport() {
               },
             ];
         if (!importedSheets.length)
-          throw new Error("No worksheets were found.");
+          throw new Error("没有找到工作表。");
         showImportMapping(0);
       } catch (error) {
         modalRoot.querySelector("#import-content").innerHTML =
@@ -1074,7 +1088,7 @@ function showImportMapping(sheetIndex) {
   importedRows = importedSheets[sheetIndex]?.rows;
   if (!importedRows || importedRows.length < 2) {
     modalRoot.querySelector("#import-content").innerHTML =
-      '<p class="error-text">This sheet needs a header row and at least one record. Choose another sheet.</p>' +
+      '<p class="error-text">工作表应包含表头和至少一条记录。请检查文件或选择其他工作表。</p>' +
       sheetSelector(sheetIndex);
     bindSheetSelector();
     return;
@@ -1082,21 +1096,21 @@ function showImportMapping(sheetIndex) {
   const headers = importedRows[0],
     mapping = inferMapping(headers);
   modalRoot.querySelector("#import-content").innerHTML =
-    `${sheetSelector(sheetIndex)}<p class="modal-intro" style="margin-top:17px">Found ${importedRows.length - 1} rows. Map the fields below. Unmapped columns are ignored. Dates must use YYYY-MM-DD or Excel date values.</p><div class="import-mapping">${Object.entries(
+    `${sheetSelector(sheetIndex)}<p class="modal-intro" style="margin-top:17px">已读取 ${importedRows.length - 1} 行记录。请为要导入的字段选择对应的表格列，日期请使用 YYYY-MM-DD 或 Excel 日期值。</p><div class="import-mapping">${Object.entries(
       APP_HEADERS,
     )
       .map(
         ([key, label]) =>
-          `<label class="field"><span>${label}${key === "university" ? " *" : ""}</span><select data-map="${key}"><option value="-1">Do not import</option>${headers.map((h, idx) => `<option value="${idx}" ${mapping[key] === idx ? "selected" : ""}>${e(h || `Column ${idx + 1}`)}</option>`).join("")}</select></label>`,
+          `<label class="field"><span>${e(zh(label))}${key === "university" ? " *" : ""}</span><select data-map="${key}"><option value="-1">跳过此列</option>${headers.map((h, idx) => `<option value="${idx}" ${mapping[key] === idx ? "selected" : ""}>${e(h || `第 ${idx + 1} 列`)}</option>`).join("")}</select></label>`,
       )
       .join(
         "",
-      )}</div><div class="form-actions">${button("Preview import", "preview-import", "", "btn btn-primary", "arrow")}</div><div id="import-preview"></div>`;
+      )}</div><div class="form-actions">${button("预览导入", "preview-import", "", "btn btn-primary", "arrow")}</div><div id="import-preview"></div>`;
   bindSheetSelector();
 }
 function sheetSelector(index) {
   return importedSheets.length > 1
-    ? `<label class="field" style="margin-top:18px"><span>Worksheet</span><select id="import-sheet">${importedSheets.map((sheet, idx) => `<option value="${idx}" ${idx === index ? "selected" : ""}>${e(sheet.name)} (${Math.max(0, sheet.rows.length - 1)} records)</option>`).join("")}</select></label>`
+    ? `<label class="field" style="margin-top:18px"><span>工作表</span><select id="import-sheet">${importedSheets.map((sheet, idx) => `<option value="${idx}" ${idx === index ? "selected" : ""}>${e(sheet.name)}（${Math.max(0, sheet.rows.length - 1)} 条记录）</option>`).join("")}</select></label>`
     : "";
 }
 function bindSheetSelector() {
@@ -1126,7 +1140,7 @@ function previewImport() {
           a.programme.toLowerCase() === r.programme.toLowerCase(),
       ),
     ).length;
-    target.innerHTML = `<div class="hint-box ${duplicates ? "warning" : ""}" style="margin-top:18px">${i("info", 14)}<span>${pendingFileData.length} records ready to add to the ${mode} workspace.${duplicates ? ` ${duplicates} possible duplicates found. They will be added as separate records.` : ""} No data has been changed yet.</span></div><div class="import-preview"><table><thead><tr><th>University</th><th>Programme</th><th>Deadline</th><th>Priority</th></tr></thead><tbody>${pendingFileData
+    target.innerHTML = `<div class="hint-box ${duplicates ? "warning" : ""}" style="margin-top:18px">${i("info", 14)}<span>即将向${zh(mode)}添加 ${pendingFileData.length} 条记录。${duplicates ? `其中 ${duplicates} 条可能与已有记录重复。确认后会将它们分别添加为新记录。` : "请核对预览后再确认。"}</span></div><div class="import-preview"><table><thead><tr><th>院校</th><th>项目名称</th><th>截止日期</th><th>优先级</th></tr></thead><tbody>${pendingFileData
       .slice(0, 8)
       .map(
         (r) =>
@@ -1134,7 +1148,7 @@ function previewImport() {
       )
       .join(
         "",
-      )}</tbody></table></div><div class="form-actions">${button(`Add ${pendingFileData.length} records`, "confirm-import", "", "btn btn-primary", "plus")}</div>`;
+      )}</tbody></table></div><div class="form-actions">${button(`添加 ${pendingFileData.length} 条记录`, "confirm-import", "", "btn btn-primary", "plus")}</div>`;
     target.scrollIntoView({ block: "nearest", behavior: "smooth" });
   } catch (error) {
     pendingFileData = null;
@@ -1146,8 +1160,8 @@ function reviewReadiness() {
   const p = readiness(data),
     incomplete = p.rows.filter((r) => r.percent < 100);
   modal(
-    "Application Ready review",
-    `<p class="modal-intro">${p.done} of ${p.total} infrastructure checks complete (${p.percent}%). This review does not submit applications or change their deadlines.</p><div class="stack">${p.rows.map((r) => `<div class="flex between"><span>${r.category}</span>${tag(`${r.done}/${r.total} · ${r.percent}%`, r.percent === 100 ? "green" : "gray")}</div>`).join("")}</div><div class="hint-box ${incomplete.length ? "warning" : ""}" style="margin-top:22px">${i("flag", 16)}<span>${incomplete.length ? "There are unfinished checks. You can create one blocker task for each incomplete area, then work through them in Today." : "Every readiness check is complete. Keep verifying programme requirements and following actual submission deadlines."}</span></div>${incomplete.length ? button("Create tasks for remaining blockers", "create-blockers", "", "btn btn-primary", "plus") : ""}`,
+    "检查申请准备进度",
+    `<p class="modal-intro">共 ${p.total} 项准备检查，已完成 ${p.done} 项（${p.percent}%）。</p><div class="stack">${p.rows.map((r) => `<div class="flex between"><span>${e(zh(r.category))}</span>${tag(`${r.done}/${r.total} · ${r.percent}%`, r.percent === 100 ? "green" : "gray")}</div>`).join("")}</div><div class="hint-box ${incomplete.length ? "warning" : ""}" style="margin-top:22px">${i("flag", 16)}<span>${incomplete.length ? "部分准备工作尚未完成。你可以为每个未完成的类别创建一项待办，在「今日任务」中逐项处理。" : "各项准备工作均已完成。请继续按目标项目的要求和截止时间提交申请。"}</span></div>${incomplete.length ? button("为未完成的类别创建待办", "create-blockers", "", "btn btn-primary", "plus") : ""}`,
   );
 }
 
@@ -1177,7 +1191,7 @@ async function action(name, el) {
     case "theme":
       commit((d) => {
         d.settings.theme = d.settings.theme === "dark" ? "light" : "dark";
-      }, "Appearance updated");
+      }, "显示设置已更新");
       break;
     case "calendar-nav":
       navigate("calendar");
@@ -1201,7 +1215,7 @@ async function action(name, el) {
       commit((d) => {
         const t = d.tasks.find((x) => x.id === id);
         t.status = t.status === "Done" ? "To do" : "Done";
-      }, "Task updated");
+      }, "任务已更新");
       closeModal();
       break;
     case "complete-subtask":
@@ -1289,7 +1303,7 @@ async function action(name, el) {
     case "crm-stage":
       commit((d) => {
         d.supervisors.find((r) => r.id === id).replyStatus = el.value;
-      }, "Contact moved");
+      }, "导师联系阶段已更新");
       break;
     case "doc-status":
       commit((d) => {
@@ -1315,8 +1329,8 @@ async function action(name, el) {
         v = p?.versions.find((x) => x.id === el.dataset.version);
       if (v)
         confirmAction(
-          "Delete proposal version?",
-          `${v.kind} ${v.label} and its attachment will be removed. Export a backup first if needed.`,
+          "删除此研究计划版本？",
+          `将删除「${zh(v.kind)} ${v.label}」及其附件。如需保留，请先导出备份。`,
           async () => {
             commit((d) => {
               const proposal = d.proposals.find((x) => x.id === id);
@@ -1324,10 +1338,10 @@ async function action(name, el) {
                 (x) => x.id !== v.id,
               );
               proposal.lastEdited = state.today;
-            }, "Version deleted");
+            }, "版本已删除");
             await removeUnreferencedFile(v.fileId);
           },
-          "Delete version",
+          "删除版本",
         );
       break;
     }
@@ -1335,7 +1349,7 @@ async function action(name, el) {
       const f = await getFile(el.dataset.file);
       if (!f)
         throw new Error(
-          "This attachment is missing from browser storage. Restore a backup or reattach it.",
+          "在浏览器中找不到此附件。请从备份恢复，或重新添加文件。",
         );
       download(f.name, f.blob, f.type);
       break;
@@ -1368,8 +1382,8 @@ async function action(name, el) {
       break;
     case "move-sprint-day":
       modal(
-        "Move a sprint day",
-        `<p class="modal-intro">Move every sprint task currently dated ${shortDate(el.dataset.date, true)}. Other tasks and programme deadlines remain independent.</p>${field("date", "New sprint date", el.dataset.date, "date", null, true)}`,
+        "调整冲刺日期",
+        `<p class="modal-intro">将安排在 ${shortDate(el.dataset.date, true)} 的所有冲刺任务移至选定日期。</p>${field("date", "新的冲刺日期", el.dataset.date, "date", null, true)}`,
         (fd) => {
           const old = el.dataset.date;
           commit((d) => {
@@ -1384,8 +1398,8 @@ async function action(name, el) {
       break;
     case "readiness-info":
       modal(
-        "A readiness score you can inspect",
-        `<p class="modal-intro">Each sprint task contributes one check to its readiness area. CV also checks the academic CV status. Research proposals check every master version. Documents check each required supporting document. References also require at least one referee and every listed referee to be Confirmed or Submitted.</p><p class="modal-intro">Overall progress is completed checks divided by total checks. Application submission and offer counts do not affect infrastructure readiness. Edit dates, tasks and requirements to match your actual programmes.</p>${button("Review the checks", "review-readiness", "", "btn btn-primary", "flag")}`,
+        "准备进度如何计算",
+        `<p class="modal-intro">每项冲刺任务计入所属类别的一项检查。此外，「学术简历」检查简历的完成状态，「研究计划」逐项检查各方向的主版本，「申请材料」检查每份必需材料。「推荐信」要求至少有一位推荐人，且所有列出的推荐人均已确认或已提交。</p><p class="modal-intro">总准备进度等于已完成检查数除以检查总数。请按实际申请项目调整日期、任务和材料要求。已提交的申请数和收到的录取通知数均不计入准备进度。</p>${button("查看各项进度", "review-readiness", "", "btn btn-primary", "flag")}`,
       );
       break;
     case "review-readiness":
@@ -1396,8 +1410,9 @@ async function action(name, el) {
       let added = 0;
       commit((d) => {
         for (const r of rows) {
-          const title = `Resolve readiness blockers: ${r.category}`;
-          if (!d.tasks.some((t) => t.title === title && t.status !== "Done")) {
+          const title = `完成「${zh(r.category)}」的剩余准备工作`;
+          const oldTitle = `Resolve readiness blockers: ${r.category}`;
+          if (!d.tasks.some((t) => [title, oldTitle].includes(t.title) && t.status !== "Done")) {
             d.tasks.push({
               id: uid(),
               title,
@@ -1405,7 +1420,7 @@ async function action(name, el) {
               dueDate: state.today,
               priority: "P0",
               status: "Blocked",
-              notes: `${r.total - r.done} readiness checks remaining. Identify and resolve the concrete blockers.`,
+              notes: `还有 ${r.total - r.done} 项准备工作尚未完成。请列出待解决的问题并逐项处理。`,
               subtasks: [],
               sprint: false,
               mustDo: true,
@@ -1413,26 +1428,25 @@ async function action(name, el) {
             added++;
           }
         }
-      }, `${added} blocker tasks created`);
+      }, "");
+      notify(added ? `已创建 ${added} 项待办任务` : "各未完成类别已有关联的待办任务。");
       closeModal();
       navigate("today");
       break;
     }
     case "export-csv": {
-      const rows =
-        state.page === "applications"
-          ? sortRows(
-              filterApplications(data.applications, state.filters),
-              state.sortKey,
-              state.sortDir,
-            )
-          : data.applications;
+      let rows = data.applications;
+      if (state.page === "applications") {
+        const originals = new Map(rows.map((row) => [row.id, row]));
+        const matching = filterApplications(localizedWorkspace(data).applications, state.filters);
+        rows = sortRows(matching, state.sortKey, state.sortDir).map((row) => originals.get(row.id));
+      }
       download(
         `phd-applications-${mode}-${state.today}.csv`,
         exportCSV(rows),
         "text/csv;charset=utf-8",
       );
-      notify(`${rows.length} application records exported · ${mode}`);
+      notify(`已从${zh(mode)}导出 ${rows.length} 条申请记录`);
       break;
     }
     case "template-csv":
@@ -1451,7 +1465,7 @@ async function action(name, el) {
     case "raw-backup": {
       const raw = localStorage.getItem(PREFIX + mode) || JSON.stringify(data);
       download(`phd-recovery-${mode}-${state.today}.json`, raw);
-      notify("Recovery JSON downloaded (records only)");
+      notify("已导出恢复用 JSON 文件（仅含文本记录）");
       break;
     }
     case "recovery":
@@ -1468,7 +1482,7 @@ async function action(name, el) {
         const rows = pendingFileData;
         commit(
           (d) => d.applications.push(...rows),
-          `${rows.length} opportunities imported into ${mode}`,
+          `已向${zh(mode)}导入 ${rows.length} 条申请记录`,
         );
         pendingFileData = null;
         closeModal();
@@ -1477,11 +1491,11 @@ async function action(name, el) {
       break;
     case "reset-workspace":
       modal(
-        "Reset this workspace?",
-        `<p class="modal-intro">This removes all ${mode} records and attached files and restores the starter checklist. The other workspace stays intact. Export a full JSON backup first if needed.</p>${field("confirm", `Type RESET ${mode.toUpperCase()} to continue`, "", "text", null, true)}`,
+        "重置此工作区？",
+        `<p class="modal-intro">将删除${zh(mode)}中的所有记录和附件，恢复初始清单。如需保留现有数据，请先导出完整 JSON 备份。</p>${field("confirm", `请输入「重置${zh(mode)}」以确认`, "", "text", null, true)}`,
         async (fd) => {
-          if (fd.get("confirm") !== `RESET ${mode.toUpperCase()}`)
-            throw new Error("The confirmation text does not match.");
+          if (fd.get("confirm") !== `重置${zh(mode)}`)
+            throw new Error("确认文字不匹配。");
           const fresh = createWorkspace(mode === "demo");
           saveWorkspace(mode, fresh);
           const files = await getAllFiles();
@@ -1491,9 +1505,9 @@ async function action(name, el) {
           state.storageError = "";
           state.calendarMonth = "";
           render();
-          notify("Workspace reset");
+          notify("已重置当前工作区");
         },
-        { submit: "Reset workspace" },
+        { submit: "重置工作区" },
       );
       break;
   }
@@ -1591,7 +1605,7 @@ document.addEventListener("pointerup", () => {
       commit((d) => {
         const row = d.supervisors.find((x) => x.id === moved.id);
         if (row) row.replyStatus = moved.stage;
-      }, `Moved to ${moved.stage}`);
+      }, `已移至「${zh(moved.stage)}」`);
     } catch (error) {
       notify(error.message, true);
     }
@@ -1640,7 +1654,7 @@ document.addEventListener("drop", (event) => {
       const row = d.supervisors.find((r) => r.id === id);
       if (row && CRM_STAGES.includes(col.dataset.stage))
         row.replyStatus = col.dataset.stage;
-    }, `Moved to ${col.dataset.stage}`);
+    }, `已移至「${zh(col.dataset.stage)}」`);
   } catch (error) {
     notify(error.message, true);
   }
@@ -1662,7 +1676,7 @@ window.addEventListener("storage", (event) => {
     try {
       data = readWorkspace(mode);
       render();
-      notify("Workspace updated from another tab");
+      notify("已载入其他标签页保存的修改");
     } catch (error) {
       notify(error.message, true);
     }
@@ -1689,6 +1703,6 @@ if ("serviceWorker" in navigator && location.protocol !== "file:")
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 if (location.protocol === "file:")
   notify(
-    "Start the local server with npm start, then open http://127.0.0.1:4173. File URLs cannot load this application reliably.",
+    "请运行 npm start 启动本地服务，然后在浏览器中打开 http://127.0.0.1:4173。",
     true,
   );

@@ -1,4 +1,6 @@
 // # Pure data rules shared by the interface, persistence validation and regression tests.
+import { seedLabel, zh } from "./i18n.js";
+
 export const SCHEMA_VERSION = 1;
 export const CATEGORIES = [
   "CV",
@@ -96,13 +98,13 @@ export function addDays(date, days) {
 }
 export function shortDate(date, year = false) {
   return validDate(date)
-    ? new Intl.DateTimeFormat("en-GB", {
+    ? new Intl.DateTimeFormat("zh-CN", {
         day: "numeric",
-        month: "short",
+        month: "long",
         ...(year ? { year: "numeric" } : {}),
         timeZone: "UTC",
       }).format(new Date(`${date}T12:00:00Z`))
-    : "No date";
+    : "未设置日期";
 }
 export function urgency(date, today) {
   const d = dayDiff(date, today);
@@ -111,12 +113,12 @@ export function urgency(date, today) {
 export function relativeDate(date, today) {
   const d = dayDiff(date, today);
   return d < 0
-    ? `${Math.abs(d)}d overdue`
+    ? `已逾期 ${Math.abs(d)} 天`
     : d === 0
-      ? "Today"
+      ? "今天"
       : d === 1
-        ? "Tomorrow"
-        : `In ${d} days`;
+        ? "明天"
+        : `${d} 天后`;
 }
 export function zonedTimestamp(
   date,
@@ -229,7 +231,7 @@ const docNames = [
   "Referee information",
   "Writing samples (if required)",
 ];
-export function createWorkspace(isDemo = false) {
+function originalWorkspace(isDemo) {
   const data = {
     schemaVersion: SCHEMA_VERSION,
     isDemo,
@@ -512,6 +514,102 @@ export function createWorkspace(isDemo = false) {
   return data;
 }
 
+// # Keep editable free text and backup contents intact when displaying an older workspace.
+const seedFields = {
+  documents: ["title", "notes"],
+  proposals: ["title"],
+  scholarships: [
+    "scholarship",
+    "university",
+    "fundingType",
+    "stipend",
+    "notes",
+  ],
+  applications: [
+    "country",
+    "department",
+    "programme",
+    "researchArea",
+    "funding",
+    "stipend",
+    "rpVersion",
+    "cvVersion",
+    "notes",
+  ],
+  supervisors: [
+    "department",
+    "researchTopics",
+    "emailVersion",
+    "attachments",
+    "notes",
+  ],
+  referees: ["university", "relationship", "notes"],
+};
+
+const originalDemo = originalWorkspace(true);
+const templates = Object.fromEntries(
+  Object.keys(seedFields).map((key) => [
+    key,
+    new Map(originalDemo[key].map((row) => [row.id, row])),
+  ]),
+);
+const taskTemplates = new Map(
+  originalDemo.tasks.map((task) => [task.title, task]),
+);
+
+function localizeFields(row, original, fields) {
+  if (!original) return row;
+  let result = row;
+  for (const field of fields) {
+    if (row[field] !== original[field]) continue;
+    const label = seedLabel(row[field]);
+    if (label === row[field]) continue;
+    if (result === row) result = { ...row };
+    result[field] = label;
+  }
+  return result;
+}
+
+export function localizedWorkspace(data) {
+  const display = { ...data };
+  for (const [collection, fields] of Object.entries(seedFields)) {
+    if (
+      !data.isDemo &&
+      ["applications", "supervisors", "referees"].includes(collection)
+    )
+      continue;
+    display[collection] = data[collection].map((row) =>
+      localizeFields(row, templates[collection].get(row.id), fields),
+    );
+  }
+  display.tasks = data.tasks.map((task) => {
+    const original = taskTemplates.get(task.title);
+    if (!task.sprint || !original || original.category !== task.category)
+      return task;
+    const result = localizeFields(
+      task,
+      original,
+      data.isDemo ? ["title", "notes"] : ["title"],
+    );
+    if (!data.isDemo || !original.subtasks.length) return result;
+    return {
+      ...result,
+      subtasks: task.subtasks.map((subtask) =>
+        localizeFields(
+          subtask,
+          original.subtasks.find((item) => item.title === subtask.title),
+          ["title"],
+        ),
+      ),
+    };
+  });
+  return display;
+}
+
+export function createWorkspace(isDemo = false) {
+  return localizedWorkspace(originalWorkspace(isDemo));
+}
+
 export function readiness(data) {
   // # Readiness measures infrastructure, never the number of applications submitted.
   const groups = Object.fromEntries(CATEGORIES.map((c) => [c, []]));
@@ -519,7 +617,11 @@ export function readiness(data) {
     if (t.sprint && groups[t.category])
       groups[t.category].push(t.status === "Done");
   groups.CV.push(
-    data.documents.find((d) => d.title === "Academic CV")?.status === "Ready",
+    data.documents.find(
+      (d) =>
+        d.id === "document-0" ||
+        ["Academic CV", seedLabel("Academic CV")].includes(d.title),
+    )?.status === "Ready",
   );
   for (const p of data.proposals)
     groups["Research Proposals"].push(
@@ -529,9 +631,11 @@ export function readiness(data) {
     );
   for (const d of data.documents.filter(
     (d) =>
-      !["Academic CV", "Research proposals", "Referee information"].includes(
-        d.title,
-      ) && d.status !== "Not Required",
+      !["document-0", "document-9", "document-11"].includes(d.id) &&
+      !["Academic CV", "Research proposals", "Referee information"].some(
+        (name) => d.title === name || d.title === seedLabel(name),
+      ) &&
+      d.status !== "Not Required",
   ))
     groups.Documents.push(d.status === "Ready");
   groups.References.push(
@@ -582,7 +686,7 @@ export function collectDeadlines(data) {
     if (a.startDate && !["Rejected", "Withdrawn"].includes(a.status))
       result.push({
         id: `start-${a.id}`,
-        title: `${a.university} · start`,
+        title: `${a.university} · 入学`,
         date: a.startDate,
         type: "Start date",
         source: "applications",
@@ -613,7 +717,7 @@ export function collectDeadlines(data) {
     )
       result.push({
         id: `contact-${s.id}`,
-        title: `Contact ${s.supervisor}`,
+        title: `联系 ${s.supervisor}`,
         subtitle: s.university,
         date: s.contactDeadline,
         type: "Supervisor contact",
@@ -626,7 +730,7 @@ export function collectDeadlines(data) {
     )
       result.push({
         id: `follow-${s.id}`,
-        title: `Follow up ${s.supervisor}`,
+        title: `跟进 ${s.supervisor}`,
         subtitle: s.university,
         date: s.followUpDate,
         type: "Supervisor contact",
@@ -638,7 +742,7 @@ export function collectDeadlines(data) {
     if (r.deadline && r.status !== "Submitted")
       result.push({
         id: `ref-${r.id}`,
-        title: `${r.name} · reference`,
+        title: `${r.name} · 推荐信`,
         date: r.deadline,
         type: "Referee",
         source: "referees",
@@ -677,7 +781,10 @@ export function filterApplications(rows, filters = {}) {
           "funding",
           "status",
         ].some((k) =>
-          String(a[k] || "")
+          (k === "status"
+            ? `${a[k] || ""} ${zh(a[k]) || ""}`
+            : String(a[k] || "")
+          )
             .toLowerCase()
             .includes(q),
         )) &&
@@ -699,7 +806,7 @@ export function sortRows(rows, key, dir = "asc") {
     const value =
       key === "qsRank"
         ? (Number(av) || Infinity) - (Number(bv) || Infinity)
-        : String(av).localeCompare(String(bv), undefined, { numeric: true });
+        : String(av).localeCompare(String(bv), "zh-CN", { numeric: true });
     return dir === "asc" ? value : -value;
   });
 }
@@ -790,6 +897,17 @@ export const RECORD_FIELDS = {
   ],
   events: ["id", "title", "date", "time", "timezone", "type", "notes"],
 };
+const collectionLabel = {
+  applications: "申请项目",
+  supervisors: "导师",
+  scholarships: "奖学金",
+  documents: "申请材料",
+  referees: "推荐人",
+  events: "日程",
+  tasks: "任务",
+  proposals: "研究计划",
+};
+
 export function validateWorkspace(input) {
   if (
     !input ||
@@ -797,9 +915,7 @@ export function validateWorkspace(input) {
     input.schemaVersion !== SCHEMA_VERSION ||
     typeof input.isDemo !== "boolean"
   )
-    throw new Error(
-      "Unsupported backup schema. Expected a Command Center v1 workspace.",
-    );
+    throw new Error("不支持此备份格式。请选择博士申请工作台的第 1 版备份。");
   const clean = {
     schemaVersion: SCHEMA_VERSION,
     isDemo: input.isDemo,
@@ -816,30 +932,34 @@ export function validateWorkspace(input) {
   ])
     clean.settings[key] = String(input.settings?.[key] ?? "");
   if (!validDate(clean.settings.targetDate))
-    throw new Error("The readiness target date is invalid.");
+    throw new Error("申请准备目标日期无效。");
   try {
     new Intl.DateTimeFormat("en", {
       timeZone: clean.settings.timezone,
     }).format();
   } catch {
-    throw new Error("Invalid workspace timezone.");
+    throw new Error("工作区时区无效。");
   }
   clean.settings.theme = clean.settings.theme === "dark" ? "dark" : "light";
   if (clean.settings.demoDate && !validDate(clean.settings.demoDate))
-    throw new Error("Invalid demo reference date.");
+    throw new Error("演示工作区的参考日期无效。");
   for (const [collection, fields] of Object.entries(RECORD_FIELDS)) {
     if (!Array.isArray(input[collection]) || input[collection].length > 10000)
-      throw new Error(`Invalid ${collection} collection.`);
+      throw new Error(`“${collectionLabel[collection]}”数据集无效。`);
     const ids = new Set();
     clean[collection] = input[collection].map((row) => {
       if (!row || typeof row !== "object" || !row.id || ids.has(String(row.id)))
-        throw new Error(`Missing or duplicate ID in ${collection}.`);
+        throw new Error(
+          `“${collectionLabel[collection]}”中有缺失或重复的记录编号。`,
+        );
       ids.add(String(row.id));
       return Object.fromEntries(
         fields.map((k) => {
           const v = row[k] ?? "";
           if (typeof v !== "string" || v.length > 100000)
-            throw new Error(`Invalid ${collection}.${k}.`);
+            throw new Error(
+              `“${collectionLabel[collection]}”中的字段 ${k} 无效。`,
+            );
           return [k, v];
         }),
       );
@@ -847,10 +967,10 @@ export function validateWorkspace(input) {
   }
   for (const key of ["tasks", "proposals"])
     if (!Array.isArray(input[key]) || input[key].length > 10000)
-      throw new Error(`Invalid ${key} collection.`);
+      throw new Error(`“${collectionLabel[key]}”数据集无效。`);
   clean.tasks = input.tasks.map((t) => {
     if (!t.id || typeof t.title !== "string" || !Array.isArray(t.subtasks))
-      throw new Error("Invalid task.");
+      throw new Error("任务记录无效。");
     return {
       id: String(t.id),
       title: t.title,
@@ -874,7 +994,7 @@ export function validateWorkspace(input) {
   });
   clean.proposals = input.proposals.map((p) => {
     if (!p.id || typeof p.title !== "string" || !Array.isArray(p.versions))
-      throw new Error("Invalid proposal.");
+      throw new Error("研究计划记录无效。");
     return {
       id: String(p.id),
       title: p.title,
@@ -902,7 +1022,7 @@ export function validateWorkspace(input) {
   });
   for (const key of ["tasks", "proposals"])
     if (new Set(clean[key].map((r) => r.id)).size !== clean[key].length)
-      throw new Error(`Duplicate IDs in ${key}.`);
+      throw new Error(`“${collectionLabel[key]}”中有重复的记录编号。`);
   for (const collection of Object.values(clean).filter(Array.isArray))
     for (const row of collection)
       for (const [key, value] of Object.entries(row)) {
@@ -921,18 +1041,18 @@ export function validateWorkspace(input) {
           value &&
           !validDate(value)
         )
-          throw new Error(`Invalid date in ${key}.`);
+          throw new Error(`字段 ${key} 中的日期无效。`);
         if (
           ["deadlineTime", "time"].includes(key) &&
           value &&
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)
         )
-          throw new Error(`Invalid time in ${key}.`);
+          throw new Error(`字段 ${key} 中的时间无效。`);
         if (key === "timezone" && value) {
           try {
             new Intl.DateTimeFormat("en", { timeZone: value }).format();
           } catch {
-            throw new Error("Invalid record timezone.");
+            throw new Error("记录的时区无效。");
           }
         }
       }

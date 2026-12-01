@@ -31,7 +31,7 @@ test("CSV detects TSV and semicolon delimiters", () => {
   ]);
 });
 test("CSV rejects unclosed quotes", () =>
-  assert.throws(() => parseCSV('University\n"Unclosed'), /Unclosed/));
+  assert.throws(() => parseCSV('University\n"Unclosed'), /未闭合/));
 test("exported CSV round-trips text, unicode and multiline notes", () => {
   const input = [
     { university: "示例大学, DEMO", notes: 'A\nB "C"', status: "Researching" },
@@ -96,12 +96,12 @@ test("import refuses ambiguous day/month dates and missing universities", () => 
         university: 0,
         deadline: 1,
       }),
-    /Ambiguous/,
+    /含义不明确/,
   );
   assert.throws(
     () =>
       mapApplicationRows([["", "2026-12-01"]], { university: 0, deadline: 1 }),
-    /required/,
+    /必填/,
   );
 });
 test("import rejects unknown statuses and priorities", () => {
@@ -111,11 +111,11 @@ test("import rejects unknown statuses and priorities", () => {
         university: 0,
         status: 1,
       }),
-    /unknown application status/,
+    /申请状态.*无法识别/,
   );
   assert.throws(
     () => mapApplicationRows([["DEMO", "P9"]], { university: 0, priority: 1 }),
-    /Priority/,
+    /优先级/,
   );
 });
 test("file payloads survive a JSON-compatible base64 round trip", async () => {
@@ -123,4 +123,26 @@ test("file payloads survive a JSON-compatible base64 round trip", async () => {
   const rebuilt = base64Blob(await blobBase64(b), b.type);
   assert.equal(await rebuilt.text(), await b.text());
   assert.equal(rebuilt.type, b.type);
+});
+
+// # Imported Chinese option labels must remain compatible with previously saved application records.
+test("Chinese headers and statuses import as stable option values", () => {
+  const mapping = inferMapping([
+    "院校",
+    "国家或地区",
+    "申请状态",
+    "资助确定性",
+    "导师联系状态",
+    "推荐信状态",
+  ]);
+  const [record] = mapApplicationRows(
+    [["示例大学", "加拿大", "已提交", "待核实", "等待回复", "已确认"]],
+    mapping,
+  );
+  assert.equal(record.university, "示例大学");
+  assert.equal(record.country, "加拿大");
+  assert.equal(record.status, "Submitted");
+  assert.equal(record.fundingCertainty, "Unverified");
+  assert.equal(record.contactStatus, "Awaiting reply");
+  assert.equal(record.recommendationStatus, "Confirmed");
 });

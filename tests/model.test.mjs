@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import {
   createWorkspace,
   validateWorkspace,
+  localizedWorkspace,
+  shortDate,
+  relativeDate,
   readiness,
   todayKey,
   validDate,
@@ -37,7 +40,7 @@ test("seed workspaces and all required collections survive validation", () => {
 test("demo records are explicitly distinguished from personal research", () => {
   const d = createWorkspace(true);
   assert.ok(d.isDemo);
-  assert.ok(d.applications.every((a) => a.notes.includes("DEMO DATA")));
+  assert.ok(d.applications.every((a) => a.notes.includes("演示数据")));
   assert.ok(d.applications.every((a) => !a.programmeUrl));
 });
 test("readiness measures infrastructure rather than submission status", () => {
@@ -51,7 +54,7 @@ test("readiness measures infrastructure rather than submission status", () => {
 test("not-required supporting documents are excluded from denominator", () => {
   const d = createWorkspace();
   const before = readiness(d).total;
-  d.documents.find((x) => x.title === "Writing samples (if required)").status =
+  d.documents.find((x) => x.title === "写作样本（如需）").status =
     "Not Required";
   assert.equal(readiness(d).total, before - 1);
 });
@@ -149,16 +152,16 @@ test("filters combine university, region, supervisor, funding, research and prio
   assert.equal(
     filterApplications(d.applications, {
       q: "Avery",
-      country: "Hong Kong",
+      country: "中国香港",
       priority: "P0",
       funding: "Competitive",
-      researchArea: "AI",
+      researchArea: "人工智能",
       deadline: "2026-12-02",
     }).length,
     1,
   );
   assert.equal(
-    filterApplications(d.applications, { q: "Avery", country: "Canada" })
+    filterApplications(d.applications, { q: "Avery", country: "加拿大" })
       .length,
     0,
   );
@@ -175,15 +178,15 @@ test("backup validation rejects malformed schemas, duplicate IDs and invalid tim
   assert.throws(() => validateWorkspace({ schemaVersion: 99 }));
   const d = createWorkspace();
   d.tasks.push(d.tasks[0]);
-  assert.throws(() => validateWorkspace(d), /Duplicate/);
+  assert.throws(() => validateWorkspace(d), /重复/);
   const z = createWorkspace();
   z.settings.timezone = "Moon/Crater";
-  assert.throws(() => validateWorkspace(z), /timezone/);
+  assert.throws(() => validateWorkspace(z), /时区/);
 });
 test("backup validation rejects invalid source dates instead of silently normalising", () => {
   const d = createWorkspace();
   d.scholarships[0].deadline = "2027-02-30";
-  assert.throws(() => validateWorkspace(d), /date/);
+  assert.throws(() => validateWorkspace(d), /日期/);
 });
 test("HTML text is escaped, including user notes and imported content", () => {
   assert.equal(escape("<script>\"&'"), "&lt;script&gt;&quot;&amp;&#39;");
@@ -203,7 +206,7 @@ test("local persistence isolates demo and personal records across reloads", () =
   assert.equal(readWorkspace("demo").tasks[0].title, "persisted demo");
   assert.equal(readWorkspace("personal").tasks[0].title, "persisted personal");
   store.set(PREFIX + "personal", "{broken");
-  assert.throws(() => readWorkspace("personal"), /preserved/);
+  assert.throws(() => readWorkspace("personal"), /原始数据已保留/);
   assert.equal(store.get(PREFIX + "personal"), "{broken");
 });
 test("storage quota errors are visible and do not claim successful saves", () => {
@@ -214,6 +217,64 @@ test("storage quota errors are visible and do not claim successful saves", () =>
   };
   assert.throws(
     () => saveWorkspace("personal", createWorkspace()),
-    /could not be saved/,
+    /更改未能保存/,
+  );
+});
+
+// # Reading an English v1 workspace leaves editable content, raw enums and backups intact.
+test("legacy starter text displays in Chinese and preserves user edits and readiness", () => {
+  const original = createWorkspace(true);
+  original.tasks[0].title = "Clean the application database";
+  original.documents[0].title = "Academic CV";
+  original.documents[0].fileName = "Academic CV";
+  original.documents[1].title = "My transcript from Hohai";
+  original.proposals[0].title = "My own research direction";
+  original.scholarships[0].scholarship = "Hong Kong PhD Fellowship Scheme";
+  original.applications[0].country = "Hong Kong";
+  original.applications[0].notes = "Keep my note in English";
+  original.tasks.push({
+    ...original.tasks[0],
+    id: "custom-task",
+    sprint: false,
+  });
+  original.applications.push({ ...original.applications[0], id: "custom-app" });
+  const backup = JSON.stringify(original);
+  const display = localizedWorkspace(validateWorkspace(original));
+  assert.equal(display.tasks[0].title, "整理申请项目清单");
+  assert.equal(display.tasks.at(-1).title, "Clean the application database");
+  assert.equal(display.documents[0].title, "学术简历");
+  assert.equal(display.documents[0].fileName, "Academic CV");
+  assert.equal(display.documents[1].title, "My transcript from Hohai");
+  assert.equal(display.proposals[0].title, "My own research direction");
+  assert.match(display.scholarships[0].scholarship, /香港博士研究生奖学金计划/);
+  assert.equal(display.applications[0].status, "Application preparing");
+  assert.equal(display.applications[0].country, "中国香港");
+  assert.equal(display.applications[0].notes, "Keep my note in English");
+  assert.equal(display.applications.at(-1).country, "Hong Kong");
+  assert.deepEqual(readiness(display), readiness(original));
+  assert.equal(JSON.stringify(original), backup);
+  assert.equal(
+    JSON.stringify(validateWorkspace(original)),
+    JSON.stringify(validateWorkspace(JSON.parse(backup))),
+  );
+});
+
+test("Chinese dates and calendar titles preserve stable event types", () => {
+  assert.equal(shortDate("2026-12-01"), "12月1日");
+  assert.equal(shortDate("2026-12-01", true), "2026年12月1日");
+  assert.equal(relativeDate("2026-12-01", "2026-11-30"), "明天");
+  assert.equal(relativeDate("2026-12-01", "2026-12-01"), "今天");
+  assert.equal(relativeDate("2026-12-01", "2026-12-02"), "已逾期 1 天");
+  const events = collectDeadlines(createWorkspace(true));
+  assert.ok(
+    events.some(
+      (event) => event.type === "Start date" && event.title.endsWith("入学"),
+    ),
+  );
+  assert.ok(
+    events.some(
+      (event) =>
+        event.type === "Supervisor contact" && event.title.startsWith("联系 "),
+    ),
   );
 });

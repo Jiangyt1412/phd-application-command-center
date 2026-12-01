@@ -1,5 +1,5 @@
 // # Cache only application assets. User records and attachments never enter a server or cache request.
-const CACHE = "phd-workspace-assets-v1";
+const CACHE = "phd-workspace-assets-v2-zh";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const ASSETS = [
   "./manifest.webmanifest",
   "./js/app.js",
   "./js/model.js",
+  "./js/i18n.js",
   "./js/storage.js",
   "./js/io.js",
   "./js/views.js",
@@ -63,7 +64,7 @@ self.addEventListener("fetch", (event) => {
               cached ||
               (event.request.mode === "navigate"
                 ? caches.match("./index.html")
-                : new Response("Offline", { status: 503 })),
+                : new Response("当前离线，未找到缓存文件。", { status: 503 })),
           ),
       ),
   );

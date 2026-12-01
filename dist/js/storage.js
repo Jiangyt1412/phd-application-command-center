@@ -13,11 +13,7 @@ export function openFiles() {
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => {
         dbPromise = null;
-        reject(
-          new Error(
-            "File storage is unavailable. Check browser storage permissions.",
-          ),
-        );
+        reject(new Error("无法访问附件存储，请检查浏览器的存储权限。"));
       };
     });
   return dbPromise;
@@ -29,7 +25,7 @@ export async function fileTransaction(mode, operation) {
       request = operation(tx.objectStore("files"));
     tx.oncomplete = () => resolve(request?.result);
     tx.onerror = tx.onabort = () =>
-      reject(tx.error || new Error("File storage transaction failed."));
+      reject(new Error("附件存储操作失败。", { cause: tx.error }));
   });
 }
 export const getFile = (id) => fileTransaction("readonly", (s) => s.get(id));
@@ -50,7 +46,7 @@ export function readWorkspace(name) {
     return validateWorkspace(JSON.parse(raw));
   } catch (error) {
     throw new Error(
-      `Your saved workspace could not be read: ${error.message} The original storage has been preserved.`,
+      `无法读取已保存的工作区。原始数据已保留。${error instanceof SyntaxError ? "存储的 JSON 格式无效。" : error.message}`,
     );
   }
 }
@@ -60,7 +56,7 @@ export function saveWorkspace(name, data) {
     localStorage.setItem(PREFIX + "active", name);
   } catch {
     throw new Error(
-      "Changes could not be saved. Browser storage may be full or disabled. Export a JSON backup before closing this page.",
+      "更改未能保存。浏览器存储空间可能已满或已禁用。请在关闭页面前导出 JSON 备份。",
     );
   }
 }

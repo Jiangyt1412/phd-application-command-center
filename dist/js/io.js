@@ -1,4 +1,5 @@
 // # CSV and XLSX import stay on-device. No spreadsheet service or network is used.
+import { zh } from "./i18n.js";
 import {
   uid,
   APP_STATUSES,
@@ -64,7 +65,7 @@ export function parseCSV(text, delimiter) {
       field = "";
     } else field += c;
   }
-  if (quoted) throw new Error("Unclosed quote in CSV file.");
+  if (quoted) throw new Error("CSV 文件中有未闭合的引号。");
   row.push(field);
   if (row.some((v) => v.trim())) rows.push(row);
   return rows;
@@ -92,10 +93,10 @@ const normalise = (s) =>
     .toLowerCase();
 export function inferMapping(headers) {
   const aliases = {
-    country: ["region", "countryregion", "国家", "地区"],
-    university: ["institution", "school", "大学", "学校"],
+    country: ["region", "countryregion", "国家", "地区", "国家/地区"],
+    university: ["institution", "school", "大学", "学校", "大学名称"],
     programme: ["program", "项目", "专业"],
-    supervisor: ["professor", "pi", "导师"],
+    supervisor: ["professor", "pi", "导师", "导师姓名"],
     deadline: ["applicationdeadline", "截止日期"],
     qsRank: ["qsranking", "ranking", "qs"],
     programmeUrl: ["programurl", "url", "officialurl"],
@@ -107,13 +108,21 @@ export function inferMapping(headers) {
     Object.entries(APP_HEADERS).map(([key, label]) => [
       key,
       headers.findIndex((h) =>
-        [key, label, ...(aliases[key] || [])].some(
+        [key, label, zh(label), ...(aliases[key] || [])].some(
           (a) => normalise(a) === normalise(h),
         ),
       ),
     ]),
   );
 }
+// # Both Chinese labels and legacy English option values import into the same schema.
+function matchOption(value, options) {
+  const label = value.toLowerCase();
+  return options.find(
+    (option) => option.toLowerCase() === label || zh(option) === value,
+  );
+}
+
 function importDate(value) {
   if (!value) return "";
   const s = String(value).trim();
@@ -129,13 +138,11 @@ function importDate(value) {
     const result = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
     if (validDate(result)) return result;
   }
-  throw new Error(`Ambiguous or invalid date “${s}”. Use YYYY-MM-DD.`);
+  throw new Error(`日期“${s}”无效或含义不明确。请使用 YYYY-MM-DD 格式。`);
 }
 export function mapApplicationRows(rows, mapping) {
-  if (mapping.university < 0)
-    throw new Error("Map at least the University column.");
-  if (rows.length > 10000)
-    throw new Error("Please import at most 10,000 rows at a time.");
+  if (mapping.university < 0) throw new Error("请至少指定对应“院校”的列。");
+  if (rows.length > 10000) throw new Error("每次最多导入 10,000 行。");
   return rows
     .filter((row) => row.some((v) => String(v).trim()))
     .map((row, i) => {
@@ -146,22 +153,40 @@ export function mapApplicationRows(rows, mapping) {
         if (mapping[key] >= 0)
           record[key] = String(row[mapping[key]] ?? "").trim();
       if (!record.university)
-        throw new Error(`Row ${i + 2}: University is required.`);
+        throw new Error(`第 ${i + 2} 行缺少必填的院校名称。`);
       record.id = uid();
       record.deadline = importDate(record.deadline);
       record.startDate = importDate(record.startDate);
-      const status = APP_STATUSES.find(
-        (s) => s.toLowerCase() === record.status.toLowerCase(),
-      );
+      const status = matchOption(record.status, APP_STATUSES);
       if (record.status && !status)
-        throw new Error(
-          `Row ${i + 2}: unknown application status “${record.status}”.`,
-        );
+        throw new Error(`第 ${i + 2} 行的申请状态“${record.status}”无法识别。`);
       record.status = status || "Researching";
       record.priority = record.priority || "P2";
       if (!PRIORITIES.includes(record.priority))
-        throw new Error(`Row ${i + 2}: Priority must be P0, P1, P2 or P3.`);
-      record.fundingCertainty ||= "Unverified";
+        throw new Error(`第 ${i + 2} 行的优先级只能是 P0、P1、P2 或 P3。`);
+      record.fundingCertainty =
+        matchOption(record.fundingCertainty, [
+          "Unverified",
+          "Competitive",
+          "Confirmed",
+          "Not funded",
+        ]) ||
+        record.fundingCertainty ||
+        "Unverified";
+      record.contactStatus =
+        matchOption(record.contactStatus, [
+          ...APP_STATUSES,
+          "Not proceeding",
+        ]) || record.contactStatus;
+      record.recommendationStatus =
+        matchOption(record.recommendationStatus, [
+          "Not checked",
+          "Pending",
+          "Requested",
+          "Confirmed",
+          "Submitted",
+          "Not required",
+        ]) || record.recommendationStatus;
       record.timezone ||= "Asia/Shanghai";
       return record;
     });
@@ -197,17 +222,16 @@ export async function unzipEntries(buffer) {
   )
     end--;
   if (end < Math.max(0, bytes.length - 65558))
-    throw new Error("Not a supported XLSX file.");
+    throw new Error("不支持此 XLSX 文件。");
   let pos = view.getUint32(end + 16, true),
     count = view.getUint16(end + 10, true),
     total = 0;
-  if (count > 5000)
-    throw new Error("This workbook has too many archive entries.");
+  if (count > 5000) throw new Error("此工作簿包含过多压缩条目。");
   const entries = new Map(),
     decoder = new TextDecoder();
   for (let i = 0; i < count; i++) {
     if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50)
-      throw new Error("Damaged XLSX archive.");
+      throw new Error("XLSX 压缩文件已损坏。");
     const method = view.getUint16(pos + 10, true),
       compressed = view.getUint32(pos + 20, true),
       size = view.getUint32(pos + 24, true),
@@ -225,8 +249,9 @@ export async function unzipEntries(buffer) {
       continue;
     total += size;
     if (size > 25000000 || total > 60000000)
-      throw new Error("Workbook is too large. Export a smaller CSV instead.");
-    if (offset + 30 > bytes.length) throw new Error("Damaged ZIP entry.");
+      throw new Error("工作簿过大，请改用较小的 CSV 文件。");
+    if (offset + 30 > bytes.length)
+      throw new Error("工作簿的 ZIP 条目已损坏。");
     const start =
       offset +
       30 +
@@ -237,9 +262,7 @@ export async function unzipEntries(buffer) {
     if (method === 0) content = packed;
     else if (method === 8) {
       if (typeof DecompressionStream === "undefined")
-        throw new Error(
-          "XLSX import needs a recent browser. Please use CSV instead.",
-        );
+        throw new Error("当前浏览器不支持读取 XLSX，请改用 CSV 文件。");
       const reader = new Blob([packed])
         .stream()
         .pipeThrough(new DecompressionStream("deflate-raw"))
@@ -252,15 +275,12 @@ export async function unzipEntries(buffer) {
         actual += value.length;
         if (actual > 25000000) {
           await reader.cancel();
-          throw new Error("Expanded worksheet is too large.");
+          throw new Error("解压后的工作表过大。");
         }
         chunks.push(value);
       }
       content = new Uint8Array(await new Blob(chunks).arrayBuffer());
-    } else
-      throw new Error(
-        "Unsupported workbook compression. Please export as CSV.",
-      );
+    } else throw new Error("不支持工作簿使用的压缩格式，请导出为 CSV 后重试。");
     entries.set(name, decoder.decode(content));
   }
   return entries;
@@ -270,7 +290,7 @@ export async function readXLSX(buffer) {
   const xml = (text) => {
     const doc = new DOMParser().parseFromString(text || "", "application/xml");
     if (doc.querySelector("parsererror"))
-      throw new Error("Invalid workbook XML.");
+      throw new Error("工作簿的 XML 格式无效。");
     return doc;
   };
   const strings = entries.has("xl/sharedStrings.xml")
@@ -288,7 +308,7 @@ export async function readXLSX(buffer) {
     )
   )
     throw new Error(
-      "This workbook uses 1904 dates. Please export as CSV using YYYY-MM-DD.",
+      "此工作簿使用 1904 日期系统，请导出为 CSV，并将日期写为 YYYY-MM-DD。",
     );
   return [...workbook.getElementsByTagName("sheet")].map((sheet) => {
     const rid = sheet.getAttribute("r:id"),
@@ -311,9 +331,7 @@ export async function readXLSX(buffer) {
           for (const letter of letters)
             col = col * 26 + letter.charCodeAt(0) - 64;
           if (col > 500)
-            throw new Error(
-              "The worksheet is too wide. Select a simpler database sheet.",
-            );
+            throw new Error("工作表列数过多，请选择列数较少的工作表。");
           const value = c.getElementsByTagName("v")[0]?.textContent || "";
           result[col - 1] =
             c.getAttribute("t") === "s"
@@ -327,8 +345,7 @@ export async function readXLSX(buffer) {
         return Array.from({ length: result.length }, (_, i) => result[i] ?? "");
       })
       .filter((row) => row.some((v) => v !== ""));
-    if (rows.length > 10001)
-      throw new Error("Worksheet has more than 10,000 records.");
+    if (rows.length > 10001) throw new Error("工作表超过 10,000 条记录。");
     return { name: sheet.getAttribute("name"), rows };
   });
 }

@@ -17,7 +17,7 @@ test("HKPFS switches to overdue one minute after noon on its deadline date", () 
     now: Date.parse("2026-12-01T04:01:00Z"),
   };
   assert.equal(deadlinePhase(event, d, state), "overdue");
-  assert.match(deadlineBadge(event, d, state), /Overdue/);
+  assert.match(deadlineBadge(event, d, state), /已逾期/);
   assert.equal(
     deadlinePhase(event, d, {
       ...state,
@@ -34,9 +34,9 @@ test("dashboard continues after 1 Nov and shows a closed scholarship accurately"
       focusTab: "today",
     };
   const html = dashboard(d, state);
-  assert.match(html, /days since target/);
-  assert.match(html, /Closed/);
-  assert.match(html, /deadline has passed/);
+  assert.match(html, /天前已到期/);
+  assert.match(html, /已截止/);
+  assert.match(html, /超过截止日期/);
 });
 test("calendar chips use the exact deadline time for overdue colours", () => {
   const d = createWorkspace(),
