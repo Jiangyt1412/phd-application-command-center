@@ -128,7 +128,7 @@ function updateClock() {
 function render() {
   updateClock();
   document.documentElement.dataset.theme = data.settings.theme;
-  document.title = `${NAV.find((n) => n[0] === state.page)?.[1] || "总览"} · 博士申请工作台`;
+  document.title = `${NAV.find((n) => n[0] === state.page)?.[1] || "申请总览"} · 博士申请工作台`;
   const displayData = localizedWorkspace(data);
   app.innerHTML = shell(displayData, state, renderPage(displayData, state));
   bindSettings();
@@ -149,7 +149,7 @@ function renderMain() {
     renderPage(localizedWorkspace(data), state) +
     '<footer class="footer"><span class="flex">' +
     i("lock", 10) +
-    '记录保存在当前浏览器中。</span><span>2026 — 27</span></footer>';
+    "记录保存在当前浏览器。</span><span>2026 — 27</span></footer>";
   if (identity) {
     const next = main.querySelector(identity);
     next?.focus({ preventScroll: true });
@@ -237,11 +237,7 @@ function switchWorkspace(next) {
   }
   state.calendarMonth = "";
   render();
-  notify(
-    next === "personal"
-      ? "已切换到个人工作区"
-      : "已切换到演示工作区",
-  );
+  notify(next === "personal" ? "已切换到个人工作区" : "已切换到演示工作区");
 }
 function closeModal() {
   const d = modalRoot.querySelector("dialog");
@@ -521,9 +517,7 @@ async function prepareAttachment(form, row) {
     return { fileId: row.fileId || "", fileName: row.fileName || "" };
   if (!file) return { fileId: "", fileName: "" };
   if (file.size > 15 * 1024 * 1024)
-    throw new Error(
-      "附件最大为 15 MB。较大的文件请填写外部链接。",
-    );
+    throw new Error("附件最大为 15 MB。较大的文件请填写外部链接。");
   const id = `${mode}:${uid()}`;
   await putFile({
     id,
@@ -570,7 +564,11 @@ function recordDialog(collection, id, extra = {}) {
     async (formData, form) => {
       const record = { ...row, id: existing?.id || uid() };
       for (const [key] of schemas[collection])
-        record[key] = fieldValue(String(formData.get(key) || ""), displayed[key], row[key]);
+        record[key] = fieldValue(
+          String(formData.get(key) || ""),
+          displayed[key],
+          row[key],
+        );
       let newAttachment;
       if (collection === "documents") {
         newAttachment = await prepareAttachment(form, row);
@@ -642,7 +640,8 @@ function taskDialog(id, extra = {}) {
           id: r.dataset.subRow,
           title: fieldValue(
             r.querySelector("input[type=text]").value,
-            displayed.subtasks.find((sub) => sub.id === r.dataset.subRow)?.title,
+            displayed.subtasks.find((sub) => sub.id === r.dataset.subRow)
+              ?.title,
             task.subtasks.find((sub) => sub.id === r.dataset.subRow)?.title,
           ),
           done: r.querySelector("input[type=checkbox]").checked,
@@ -821,7 +820,10 @@ function versionDialog(proposalId, versionId) {
 function deleteRecord(collection, id) {
   const row = displayRecord(collection, id);
   if (!row) return;
-  const label = collection === "applications" ? row.university : row.title || row.supervisor || row.scholarship || row.name;
+  const label =
+    collection === "applications"
+      ? row.university
+      : row.title || row.supervisor || row.scholarship || row.name;
   confirmAction(
     `删除${collectionNames[collection] || "记录"}？`,
     `将从${zh(mode)}删除「${label}」。如需保留这条记录，请在删除前导出备份。`,
@@ -880,8 +882,20 @@ function openSearch() {
       })),
       ...Object.keys(schemas).flatMap((collection) =>
         displayData[collection].map((r) => ({
-          label: collection === "applications" ? r.university : r.title || r.supervisor || r.scholarship || r.name,
-          detail: [collectionNames[collection], r.programme, collection === "applications" ? r.supervisor : r.university, r.country, zh(r.type), zh(r.status || r.replyStatus)].filter(Boolean).join(" · "),
+          label:
+            collection === "applications"
+              ? r.university
+              : r.title || r.supervisor || r.scholarship || r.name,
+          detail: [
+            collectionNames[collection],
+            r.programme,
+            collection === "applications" ? r.supervisor : r.university,
+            r.country,
+            zh(r.type),
+            zh(r.status || r.replyStatus),
+          ]
+            .filter(Boolean)
+            .join(" · "),
           action: "edit-record",
           collection,
           id: r.id,
@@ -986,9 +1000,7 @@ async function restoreBackup(file) {
   const restored = validateWorkspace(backup.data),
     targetMode = restored.isDemo ? "demo" : "personal";
   if (targetMode !== mode)
-    throw new Error(
-      `此备份属于${zh(targetMode)}。请切换到该工作区再恢复。`,
-    );
+    throw new Error(`此备份属于${zh(targetMode)}。请切换到该工作区再恢复。`);
   const ids = referencedFileIds(restored),
     seen = new Set(),
     files = [];
@@ -1015,9 +1027,7 @@ async function restoreBackup(file) {
     });
   }
   if (files.length !== ids.size)
-    throw new Error(
-      "备份缺少附件，无法恢复。当前记录已保留。",
-    );
+    throw new Error("备份缺少附件，无法恢复。当前记录已保留。");
   confirmAction(
     "恢复此工作区？",
     `这份备份含 ${restored.applications.length} 条申请、${restored.tasks.length} 项任务、${restored.supervisors.length} 位导师和 ${files.length} 个附件。恢复后将覆盖${zh(mode)}的现有数据。`,
@@ -1075,8 +1085,7 @@ function openImport() {
                 ),
               },
             ];
-        if (!importedSheets.length)
-          throw new Error("没有找到工作表。");
+        if (!importedSheets.length) throw new Error("没有找到工作表。");
         showImportMapping(0);
       } catch (error) {
         modalRoot.querySelector("#import-content").innerHTML =
@@ -1161,7 +1170,7 @@ function reviewReadiness() {
     incomplete = p.rows.filter((r) => r.percent < 100);
   modal(
     "检查申请准备进度",
-    `<p class="modal-intro">共 ${p.total} 项准备检查，已完成 ${p.done} 项（${p.percent}%）。</p><div class="stack">${p.rows.map((r) => `<div class="flex between"><span>${e(zh(r.category))}</span>${tag(`${r.done}/${r.total} · ${r.percent}%`, r.percent === 100 ? "green" : "gray")}</div>`).join("")}</div><div class="hint-box ${incomplete.length ? "warning" : ""}" style="margin-top:22px">${i("flag", 16)}<span>${incomplete.length ? "部分准备工作尚未完成。你可以为每个未完成的类别创建一项待办，在「今日任务」中逐项处理。" : "各项准备工作均已完成。请继续按目标项目的要求和截止时间提交申请。"}</span></div>${incomplete.length ? button("为未完成的类别创建待办", "create-blockers", "", "btn btn-primary", "plus") : ""}`,
+    `<p class="modal-intro">共 ${p.total} 项准备检查，已完成 ${p.done} 项（${p.percent}%）。</p><div class="stack">${p.rows.map((r) => `<div class="flex between"><span>${e(zh(r.category))}</span>${tag(`${r.done}/${r.total} · ${r.percent}%`, r.percent === 100 ? "green" : "gray")}</div>`).join("")}</div><div class="hint-box ${incomplete.length ? "warning" : ""}" style="margin-top:22px">${i("flag", 16)}<span>${incomplete.length ? "部分准备工作尚未完成。你可以为每个未完成的类别创建一项待办，在「今天」中逐项处理。" : "各项准备工作均已完成。请继续按目标项目的要求和截止时间提交申请。"}</span></div>${incomplete.length ? button("为未完成的类别创建待办", "create-blockers", "", "btn btn-primary", "plus") : ""}`,
   );
 }
 
@@ -1412,7 +1421,11 @@ async function action(name, el) {
         for (const r of rows) {
           const title = `完成「${zh(r.category)}」的剩余准备工作`;
           const oldTitle = `Resolve readiness blockers: ${r.category}`;
-          if (!d.tasks.some((t) => [title, oldTitle].includes(t.title) && t.status !== "Done")) {
+          if (
+            !d.tasks.some(
+              (t) => [title, oldTitle].includes(t.title) && t.status !== "Done",
+            )
+          ) {
             d.tasks.push({
               id: uid(),
               title,
@@ -1429,7 +1442,11 @@ async function action(name, el) {
           }
         }
       }, "");
-      notify(added ? `已创建 ${added} 项待办任务` : "各未完成类别已有关联的待办任务。");
+      notify(
+        added
+          ? `已创建 ${added} 项待办任务`
+          : "各未完成类别已有关联的待办任务。",
+      );
       closeModal();
       navigate("today");
       break;
@@ -1438,8 +1455,13 @@ async function action(name, el) {
       let rows = data.applications;
       if (state.page === "applications") {
         const originals = new Map(rows.map((row) => [row.id, row]));
-        const matching = filterApplications(localizedWorkspace(data).applications, state.filters);
-        rows = sortRows(matching, state.sortKey, state.sortDir).map((row) => originals.get(row.id));
+        const matching = filterApplications(
+          localizedWorkspace(data).applications,
+          state.filters,
+        );
+        rows = sortRows(matching, state.sortKey, state.sortDir).map((row) =>
+          originals.get(row.id),
+        );
       }
       download(
         `phd-applications-${mode}-${state.today}.csv`,
@@ -1526,6 +1548,7 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("change", (event) => {
   const el = event.target;
+  el.setCustomValidity?.("");
   if (el.dataset.action)
     action(el.dataset.action, el).catch((error) => notify(error.message, true));
   if (el.dataset.filter) {
@@ -1540,8 +1563,29 @@ document.addEventListener("change", (event) => {
     renderMain();
   }
 });
+// # Native form prompts follow the browser language unless the page supplies its own message.
+document.addEventListener(
+  "invalid",
+  (event) => {
+    const field = event.target;
+    const issue = field.validity;
+    if (issue.valueMissing) field.setCustomValidity("请填写此项。");
+    else if (issue.typeMismatch && field.type === "url")
+      field.setCustomValidity("请输入完整链接，例如 https://example.com。");
+    else if (issue.typeMismatch && field.type === "email")
+      field.setCustomValidity("请输入完整的电子邮箱地址。");
+    else if (issue.badInput || issue.rangeUnderflow || issue.stepMismatch)
+      field.setCustomValidity(
+        field.type === "number"
+          ? "请输入大于或等于 1 的整数。"
+          : "请检查输入格式。",
+      );
+  },
+  true,
+);
 document.addEventListener("input", (event) => {
   const el = event.target;
+  el.setCustomValidity?.("");
   if (el.dataset.appFilter && el.tagName === "INPUT" && el.type !== "date") {
     state.filters[el.dataset.appFilter] = el.value;
     renderMain();
@@ -1602,10 +1646,13 @@ document.addEventListener("pointerup", () => {
     .forEach((x) => x.classList.remove("pointer-dragging", "drag-over"));
   if (moved?.active && CRM_STAGES.includes(moved.stage)) {
     try {
-      commit((d) => {
-        const row = d.supervisors.find((x) => x.id === moved.id);
-        if (row) row.replyStatus = moved.stage;
-      }, `已移至「${zh(moved.stage)}」`);
+      commit(
+        (d) => {
+          const row = d.supervisors.find((x) => x.id === moved.id);
+          if (row) row.replyStatus = moved.stage;
+        },
+        `已移至「${zh(moved.stage)}」`,
+      );
     } catch (error) {
       notify(error.message, true);
     }
@@ -1650,11 +1697,14 @@ document.addEventListener("drop", (event) => {
   const id = dragId;
   dragId = null;
   try {
-    commit((d) => {
-      const row = d.supervisors.find((r) => r.id === id);
-      if (row && CRM_STAGES.includes(col.dataset.stage))
-        row.replyStatus = col.dataset.stage;
-    }, `已移至「${zh(col.dataset.stage)}」`);
+    commit(
+      (d) => {
+        const row = d.supervisors.find((r) => r.id === id);
+        if (row && CRM_STAGES.includes(col.dataset.stage))
+          row.replyStatus = col.dataset.stage;
+      },
+      `已移至「${zh(col.dataset.stage)}」`,
+    );
   } catch (error) {
     notify(error.message, true);
   }
